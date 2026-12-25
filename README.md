@@ -48,6 +48,8 @@ Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds
 | --- | --- | --- |
 | [PLATEAU](https://www.mlit.go.jp/plateau/), Kumamoto City 2022, MLIT Japan | Buildings (processed) | CC BY 4.0 |
 | [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html), 国土地理院 | Elevation, aerial imagery (processed) | GSI terms, attribution |
+| [Kumamoto Prefectural Police](https://www.pref.kumamoto.jp/site/police/198637.html), list of audible signals | Which crossings sound, and when (facts only) | |
+| [Fujisaki Hachimangu](https://fujisakigu.or.jp/about/keidai/) | Layout and history of the shrine (facts only) | |
 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Streets, trams, points of interest | ODbL 1.0 |
 | [Poly Haven](https://polyhaven.com) | Surface materials | CC0 |
 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | People and animations | MIT |

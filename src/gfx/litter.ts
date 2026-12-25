@@ -14,7 +14,7 @@ export class Litter {
   }
   /** Where the fallen leaves of one tree lie: x, y, z, turn, shade. */
   private under(i: number): Float32Array {
-    let o = this.cache.get(i); if (o) return o; const t = this.w.j.trees[i], R = rng(i * 7 + 13), r = [6, 3.4, 5, 4.6][t[2]] * t[3], l: number[] = []
+    let o = this.cache.get(i); if (o) return o; const t = this.w.j.trees[i], R = rng(i * 7 + 13), r = [6, 3.4, 5, 4.6, 3, 3, 4.5][t[2]] * t[3], l: number[] = []
     for (let k = 0; k < PER; k++) { const a = R() * 6.283, d = Math.sqrt(R()) * r * (.9 + R() * .5), x = t[0] + Math.cos(a) * d + .5, z = t[1] + Math.sin(a) * d + .2; if (this.w.waterAt(x, z) !== null || (this.w.carriage(x, z) > .5 && R() < .75)) continue; l.push(x, this.w.groundAt(x, z) + .022 + R() * .018, z, R() * 6.283, .7 + R() * .5) }
     o = new Float32Array(l); if (this.cache.size > 400) this.cache.clear(); this.cache.set(i, o); return o
   }

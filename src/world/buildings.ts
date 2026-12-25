@@ -15,7 +15,7 @@ const CH = 128
 const order: string[] = Array.isArray(facades) ? facades as unknown as string[] : (facades as { order: string[] }).order
 export const F = (n: string) => Math.max(0, order.indexOf(n))
 export type Rect = [number, number, number, number]
-export const SIGN = signs as unknown as { w: number; h: number; shops: number; shopF: number[]; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; name: Record<string, Rect> }
+export const SIGN = signs as unknown as { w: number; h: number; shops: number; shopF: number[]; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; sub: Rect[]; hall: Rect[]; name: Record<string, Rect> }
 export class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; a: number[] = []; m: number[] = []; i: number[] = []
   quad(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, uv: Rect, c: RGB, a: [number, number, number, number], m: [number, number]) {
