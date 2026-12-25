@@ -1,18 +1,18 @@
 # KUMAMOTION · 熊本
 
-An open-world game in the browser, set in the real centre of Kumamoto, Japan: 2 × 2 km around Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park. No server, no install.
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University. You can walk the whole way. No server, no install.
 
-**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 25 MB to load)
+**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 36 MB to load)
 
 ![Kumamoto Castle](docs/castle.jpg)
 ![Shimotōri arcade](docs/shimotori.jpg)
 
 ## What is in it
 
-- **The actual city.** About 7,600 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions.
+- **The actual city.** About 11,700 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions, and so are the brick halls and Red Gate of the Fifth High School, Fujisaki Hachimangū and the stalls and canopies of Kokai.
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
-- **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day and weather, take one of five guided walks, sit on benches, ride the tram or a bicycle, read short notes about real places, and save photos.
-- **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 12-stop stamp rally of landmarks; a police system without guns.
+- **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day and weather, take one of eight guided walks, sit on benches, ride the tram or a bicycle, read short notes about real places, and save photos.
+- **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 15-stop stamp rally of landmarks; a police system without guns.
 - Indonesian and English interface. Keyboard and mouse, or a gamepad.
 
 Shops, brands, characters and story are fictional. Only public street and landmark names are real.

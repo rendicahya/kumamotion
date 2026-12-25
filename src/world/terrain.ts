@@ -5,20 +5,20 @@ import { stdMat } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
 export interface GroundTextures { matA: THREE.DataArrayTexture; matN: THREE.DataArrayTexture; ortho: THREE.Texture }
-const C = 96 // cells per chunk
+const C = 128 // cells per chunk
 export async function loadGround(q: QualityProfile): Promise<GroundTextures> {
   const o = { w: 1024, h: 1024, layers: 12, scale: q.matScale }
   const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true }), loadArray('tex/mat_n.webp', o), loadTex('data/ortho.webp', { srgb: true })])
   return { matA, matN, ortho }
 }
 export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<THREE.Group> {
-  const n = w.j.n, S = w.j.s, half = w.half, grp = new THREE.Group(); grp.name = 'terrain'
+  const n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
   const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true
   const splatB = await loadTex('data/splatB.webp')
   // normals baked from the full-resolution grid so every LOD shades identically
-  const nd = new Uint8Array(n * n * 4)
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, dx = w.h[j * n + Math.max(0, i - 1)] - w.h[j * n + Math.min(n - 1, i + 1)], dz = w.h[Math.max(0, j - 1) * n + i] - w.h[Math.min(n - 1, j + 1) * n + i], ny = 2 * S, L = Math.hypot(dx, dz, ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
-  const nt = new THREE.DataTexture(nd, n, n); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true
+  const nd = new Uint8Array(n * nz * 4)
+  for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const k = j * n + i, dx = w.h[j * n + Math.max(0, i - 1)] - w.h[j * n + Math.min(n - 1, i + 1)], dz = w.h[Math.max(0, j - 1) * n + i] - w.h[Math.min(nz - 1, j + 1) * n + i], ny = 2 * S, L = Math.hypot(dx, dz, ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
+  const nt = new THREE.DataTexture(nd, n, nz); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true
   const mat = groundMaterial({ tA: { value: splatA }, tB: { value: splatB }, tN: { value: nt }, tO: { value: g.ortho }, mA: { value: g.matA }, mN: { value: g.matN } })
   const idxFor = (st: number) => { // grid + skirt
     const m = C / st, row = m + 1, idx: number[] = []; const v = (x: number, y: number) => y * row + x
@@ -28,11 +28,11 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
     return { idx: new THREE.BufferAttribute(new Uint16Array(idx), 1), ring, row }
   }
   const lods = [1, 2, 8].map(st => ({ st, ...idxFor(st) }))
-  for (let cj = 0; cj * C < n - 1; cj++) for (let ci = 0; ci * C < n - 1; ci++) {
-    const lod = new THREE.LOD(), cx = (ci + .5) * C * S - half, cz = (cj + .5) * C * S - half
+  for (let cj = 0; cj * C < nz - 1; cj++) for (let ci = 0; ci * C < n - 1; ci++) {
+    const lod = new THREE.LOD(), cx = (ci + .5) * C * S + x0, cz = (cj + .5) * C * S + z0
     lods.forEach(({ st, idx, ring, row }, li) => {
       const pos = new Float32Array((row * row + ring.length) * 3); let mn = 1e9, mx = -1e9
-      for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(n - 1, cj * C + y * st), h = w.h[j * n + i], k = (y * row + x) * 3; pos[k] = (i + .5) * S - half - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S - half - cz; mn = Math.min(mn, h); mx = Math.max(mx, h) }
+      for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(nz - 1, cj * C + y * st), h = w.h[j * n + i], k = (y * row + x) * 3; pos[k] = (i + .5) * S + x0 - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S + z0 - cz; mn = Math.min(mn, h); mx = Math.max(mx, h) }
       ring.forEach((r, i) => { const k = (row * row + i) * 3; pos[k] = pos[r * 3]; pos[k + 1] = pos[r * 3 + 1] - (st > 1 ? 1.5 : .6); pos[k + 2] = pos[r * 3 + 2] })
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx)
       const nn = new Int8Array(pos.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 127; geo.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true))
@@ -54,7 +54,7 @@ vec4 M(float l,vec2 uv,out vec3 n){ vec3 a=texture(mA,vec3(uv,l)).rgb; vec4 q=te
 vec3 untile(float l,vec2 uv,out vec3 n){ vec3 n1,n2; vec4 a=M(l,uv,n1),b=M(l,uv.yx*.37+vec2(.31,.67),n2); float k=smoothstep(.35,.65,vn(uv*.6)); n=mix(n1,n2,k*.8); return mix(a.rgb,b.rgb,k*.8); }
 `,
     color: /* glsl */`
-vec2 guv=(vWP.xz+uHalf)/(2.*uHalf); vec3 sA=(texture2D(tA,guv).rgb-.5)*12.; vec3 sB=texture2D(tB,guv).rgb;
+vec2 guv=(vWP.xz-uMap.xy)*uMap.zw; vec3 sA=(texture2D(tA,guv).rgb-.5)*12.; vec3 sB=texture2D(tB,guv).rgb;
 vec2 nn=texture2D(tN,guv).xy*2.-1.; vec3 gW=normalize(vec3(nn.x,sqrt(max(.02,1.-dot(nn,nn))),nn.y));
 vec3 orth=texture2D(tO,guv).rgb; float cd=distance(vWP,cameraPosition); float aa=max(fwidth(sA.r),.03);
 float dc=sA.r, dr=sA.g; float car=smoothstep(-aa,aa,dc), rd=smoothstep(-.12,.12,dr), tram=smoothstep(-.05,.05,sA.b);
@@ -75,7 +75,7 @@ if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=t.rgb*1.12; float mj=
  if(strip>.0){ vec2 q=fract(p*vec2(3.3333))*5.; vec2 f=fract(q)-.5; float d=smoothstep(.34,.22,length(f)); vec3 y=vec3(.78,.55,.07)*mix(.72,1.,macro)*(.86+.2*d); c=mix(c,y,strip*.93); n1.xy+=f*d*strip*2.2*(1.-smoothstep(8.,25.,cd)); }
  float jt=1.-smoothstep(.0,.05,abs(ty-.17)); c*=1.-.25*jt;
  col=mix(col,c,pave); dn=mix(dn,n1,pave); gR=mix(gR,.86,pave); grass*=1.-pave; }
-if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); vec2 cell=floor(p*.5); float h=h21(cell); vec3 c=t.rgb*mix(vec3(1.25,1.2,1.12),vec3(.95,.82,.72),step(.72,h)); c=mix(c,t.rgb*vec3(.75,.78,.82),step(.9,h)); col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.38,arc); grass*=1.-arc; }
+if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); vec2 cell=floor(p*.5); float h=h21(cell); vec3 c=t.rgb*mix(vec3(1.25,1.2,1.12),vec3(.95,.82,.72),step(.72,h)); c=mix(c,t.rgb*vec3(.75,.78,.82),step(.9,h)); col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
 // asphalt with patches, wheel polish, oil and gutter
 if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.05,1.,.93),.8)*1.06; c*=.94+.1*fine;
  float crack=1.-smoothstep(.0,.035,abs(fbm2(vWP.xz*.8)-.5)); c*=1.-.32*crack*smoothstep(.45,.6,macro)*(1.-smoothstep(20.,50.,cd));
@@ -87,7 +87,7 @@ if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x
 float steep=smoothstep(.80,.66,gW.y)*(1.-rd);
 if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=mix(c*1.1,c*vec3(.62,.72,.45),mo*.55)*mix(.8,1.1,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));
-diffuseColor.rgb=col;`,
+diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);`,
     rough: 'roughnessFactor=gR;',
     normal: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
   })

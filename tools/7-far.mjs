@@ -1,7 +1,7 @@
 // Surrounding relief: z14 (≈14 km) and z11 (≈115 km) rings → small height grids + aerial textures. usage: node tools/7-far.mjs <rawDir>
-import fs from 'fs'; import zlib from 'zlib'; import sharp from 'sharp'; import { TX0, TX1, TY0, TY1, S } from './geo.mjs'
+import fs from 'fs'; import zlib from 'zlib'; import sharp from 'sharp'; import { CTX, CTY, S } from './geo.mjs'
 const R = process.argv[2] + '/tiles', OUT = 'public/data'
-const files = fs.readdirSync(R); const CX = (TX0 + TX1) / 2, CY = (TY0 + TY1) / 2
+const files = fs.readdirSync(R); const CX = CTX, CY = CTY
 async function ring(name, hp, op, z, G, tex) {
   const k = 2 ** (17 - z), tx = files.filter(f => f.startsWith(hp)).map(f => f.replace(/\.\w+$/, '').split('_').slice(1).map(Number)); console.log(name, tx.length, files.find(f => f.startsWith(hp)), files.find(f => f.startsWith(op)))
   const xs = tx.map(t => t[t.length - 2]), ys = tx.map(t => t[t.length - 1]), x0 = Math.min(...xs), y0 = Math.min(...ys), n = Math.max(...xs) - x0 + 1

@@ -1,4 +1,5 @@
 // Street furniture: lamps, utility poles and wires, signals, vending machines, bus stops, tram stops and catenary, covered arcades.
+import { ranged } from '../gfx/range'
 import * as THREE from 'three'
 import { Path, hash, rng } from '../core/mathx'
 import { stdMat } from '../gfx/shared'
@@ -74,7 +75,7 @@ export function buildProps(w: World, col: Collider, solid: THREE.Material, signM
       if ((k === 0 || k === n) && p.length > 40) { const nm = kami ? 'kamitori' : sun ? 'sunroad' : 'shimotori', s = k ? 1 : -1, W = Math.min(9, (hw0 + hw1) * .7), X = o[0] + o[2] * s * .35, Z = o[1] + o[3] * s * .35, cy = y + H + .9; g.box(o[0], cy - 1.2, o[1], (hw0 + hw1) / 2 * .94, 2.4, .2, Math.atan2(o[2], o[3]), frame, L.paint, { bottom: true }); sg(X, Z).rect(X, cy, Z, W, W / 4, o[2] * s, o[3] * s, SIGN.name[nm], .9) }
       pv = cur; pn = cn } }
   if (glass.i.length) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(glass.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(glass.n), 3)); g.setIndex(glass.i); const m = new THREE.Mesh(g, stdMat({ color: 0xdfe8ea, roughness: .25, transparent: true, opacity: .38, side: THREE.DoubleSide, depthWrite: false }, { key: 'arcglass', wet: 0, emissive: 'totalEmissiveRadiance+=uSunCol*.10+uSkyAmb*.12+uNight*vec3(.05,.045,.038);' })); m.renderOrder = 4; group.add(m) }
-  G.into(group, solid, true); for (const g of S.values()) { const b = g.build(); if (b) { const m = new THREE.Mesh(b, signMat); m.receiveShadow = true; group.add(m) } }
+  G.into(group, solid, true, 430); for (const g of S.values()) { const b = g.build(); if (b) { const m = new THREE.Mesh(b, signMat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(ranged(m, 380)) } }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wires), 3)); const wl = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x0b0b0c, transparent: true, opacity: .75 })); wl.frustumCulled = false; group.add(wl)
   return { group, lamps, heads, updateSignals, stops }
 }

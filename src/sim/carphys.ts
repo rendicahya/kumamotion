@@ -61,7 +61,7 @@ export class Body {
     for (const c of col.nearPosts(this.x, this.z, R, y, 1.1)) { post(c.x, c.z, c.r); if (c.id !== undefined) onPost?.(c.id) }
     for (const s of col.near(this.x, this.z, R, y, 1.1)) { post(s.ax, s.az, .06); post(s.bx, s.bz, .06) }
     for (const p of P) { const gy = w.groundAt(p[0], p[1], this.y + .6), dy = gy - this.y, m = Math.hypot(p[2], p[3]); if (dy < .75 + m * .55) continue; const nx = -p[2] / m, nz = -p[3] / m; this.x += nx * .12; this.z += nz * .12; const v = this.contact(p[2], p[3], nx, nz, .1, .4); if (v > worst) { worst = v; wx = p[0]; wz = p[1] } } // steep banks and castle walls
-    const lim = w.half - 9; for (const [k, v] of [['x', this.x], ['z', this.z]] as const) if (Math.abs(v) > lim) { this[k] = Math.sign(v) * lim; if (k === 'x') this.vx *= -.2; else this.vz *= -.2 }
+    const ex = this.x, ez = this.z; w.keepIn(this, 9); if (this.x !== ex) this.vx *= -.2; if (this.z !== ez) this.vz *= -.2
     if (worst > .6) hit({ v: worst, x: wx, y: this.y + .6, z: wz, other: null })
   }
 }

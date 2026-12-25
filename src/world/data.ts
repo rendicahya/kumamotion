@@ -9,7 +9,7 @@ export interface Building { u: number; s: number; f: number; n: number; p: Prism
 export interface Signal { it: number; e: number; end: 0 | 1; d: number; t: [number, number]; l: number; big: number }
 export interface Stop { n: string; en: string; ref?: string; p: [number, number] }
 export interface WorldJson {
-  half: number; n: number; s: number; m: number; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
+  x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; s: number; live: [number, number, number, number][]; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
   arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
   inter: { c: [number, number]; r: number }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
@@ -26,7 +26,7 @@ export class World {
   splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), half a metre per texel
   splatBmp!: ImageBitmap
   constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
-    const n = j.n, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * n); for (let y = 0; y < n; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
+    const n = j.nx, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * j.nz); for (let y = 0; y < j.nz; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
     this.h = dec(height); this.wy = dec(water); this.paths = j.edges.map(e => new Path(e.p))
     this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } })
   }
@@ -35,19 +35,22 @@ export class World {
     const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = pixels(s); return wd
   }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
-  readonly lanes: { p: number[]; half: number; join: boolean }[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  readonly lanes: { p: number[]; half: number; join: boolean | 'street' }[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
     this.decks.push({ l, y: typeof y === 'number' ? () => y : y, box: b }); const B = this.deckBox; B[0] = Math.min(B[0], b[0]); B[1] = Math.min(B[1], b[1]); B[2] = Math.max(B[2], b[2]); B[3] = Math.max(B[3], b[3])
   }
-  get half() { return this.j.half }
+  /** Inside the built-up area, m metres from its edge. */
+  live(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
+  /** Nearest point of the built-up area. */
+  keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; for (const [a, b, c, d] of this.j.live) { const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
   private grid(A: Float32Array, x: number, z: number): number {
-    const { n, s, half } = this.j, fx = clamp((x + half) / s - .5, 0, n - 1.001), fz = clamp((z + half) / s - .5, 0, n - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
+    const { nx: n, nz, s, x0, z0 } = this.j, fx = clamp((x - x0) / s - .5, 0, n - 1.001), fz = clamp((z - z0) / s - .5, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v
   }
   heightAt(x: number, z: number): number { return this.grid(this.h, x, z) }
   /** Water surface height or null when dry. */
-  waterAt(x: number, z: number): number | null { const { n, s, half } = this.j, i = Math.floor((x + half) / s), j = Math.floor((z + half) / s); if (i < 0 || j < 0 || i >= n || j >= n) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v }
+  waterAt(x: number, z: number): number | null { const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v }
   /** Walkable/drivable height; bridge decks win when the query is above (or not far below) them. */
   groundAt(x: number, z: number, y = 1e9): number {
     let g = this.heightAt(x, z)
@@ -63,7 +66,7 @@ export class World {
     return g
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }
-  private sdf(c: number, x: number, z: number): number { const m = this.j.m, i = clamp(Math.floor((x + this.half) / (2 * this.half) * m), 0, m - 1), j = clamp(Math.floor((z + this.half) / (2 * this.half) * m), 0, m - 1); return (this.splat[(j * m + i) * 4 + c] - 127.5) / 127.5 * 6 }
+  private sdf(c: number, x: number, z: number): number { const J = this.j, m = J.nx * 2, i = clamp(Math.floor((x - J.x0) / J.s * 2), 0, m - 1), j = clamp(Math.floor((z - J.z0) / J.s * 2), 0, J.nz * 2 - 1); return (this.splat[(j * m + i) * 4 + c] - 127.5) / 127.5 * 6 }
   /** Metres inside (+) / outside (−) the carriageway, clamped to ±6. */
   carriage(x: number, z: number) { return this.sdf(0, x, z) }
   road(x: number, z: number) { return this.sdf(1, x, z) }

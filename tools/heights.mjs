@@ -1,5 +1,5 @@
 import sharp from 'sharp'; import fs from 'fs'
-import { TX0, TX1, TY0, TY1, N } from './geo.mjs'
+import { TX0, TX1, TY0, TY1, NX, NZ } from './geo.mjs'
 /** Decode GSI elevation PNG → Float32 (NaN = no data). */
 export async function demTile(f) {
   if (!fs.existsSync(f)) return null
@@ -12,10 +12,10 @@ export async function demTile(f) {
   return out
 }
 export async function loadDem(dir) {
-  const h = new Float32Array(N * N).fill(NaN)
+  const h = new Float32Array(NX * NZ).fill(NaN)
   for (let tx = TX0; tx < TX1; tx++) for (let ty = TY0; ty < TY1; ty++) {
     const t = await demTile(`${dir}/dem1_${tx}_${ty}.png`); if (!t) continue
-    for (let y = 0; y < 256; y++) h.set(t.subarray(y * 256, y * 256 + 256), ((ty - TY0) * 256 + y) * N + (tx - TX0) * 256)
+    for (let y = 0; y < 256; y++) h.set(t.subarray(y * 256, y * 256 + 256), ((ty - TY0) * 256 + y) * NX + (tx - TX0) * 256)
   }
   return h
 }

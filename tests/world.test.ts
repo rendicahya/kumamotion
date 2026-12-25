@@ -11,7 +11,7 @@ const bin = (f: string) => { const b = gunzipSync(readFileSync(`public/data/${f}
 let w: World, net: RoadNet, sig: Signals
 beforeAll(() => { w = new World(JSON.parse(new TextDecoder().decode(bin('world.bin'))) as WorldJson, bin('height.bin'), bin('water.bin')); sig = new Signals(w); net = new RoadNet(w, sig.phaseOf) })
 describe('city data', () => {
-  it('has the expected scale', () => { expect(w.j.buildings.length).toBeGreaterThan(3000); expect(w.half).toBeGreaterThan(700); expect(w.j.tram.stops.length).toBeGreaterThanOrEqual(5) })
+  it('has the expected scale', () => { expect(w.j.buildings.length).toBeGreaterThan(3000); expect(w.j.x1 - w.j.x0).toBeGreaterThan(3000); expect(w.j.tram.stops.length).toBeGreaterThanOrEqual(5) })
   it('puts the castle hill above downtown', () => { expect(w.heightAt(-117, -35) - w.heightAt(251, 268)).toBeGreaterThan(20) })
   it('names the real streets', () => { const n = new Set(w.j.edges.map(e => w.str(e.n))); for (const s of ['下通', '上通', '銀座通り', '国道3号']) expect([...n].some(q => q.includes(s)), s).toBe(true) })
   it('leaves no footbridge deck walling off a street', () => { for (const b of w.j.bridges as unknown as { foot: number; l: number; r: number }[]) if (b.foot) expect(b.l + b.r).toBeLessThan(5) })
@@ -25,4 +25,4 @@ describe('road network', () => {
   it('continues from every connected lane', () => { for (const d of net.dirs) if (d?.main) expect(net.out[d.to].length).toBeGreaterThan(0) })
 })
 describe('signals', () => { it('never gives crossing phases green together', () => { for (let t = 0; t < 400; t++) { sig.update(.5); w.j.inter.forEach((_, i) => { expect(sig.walk(i, 0) && sig.walk(i, 1)).toBe(false) }) } }) })
-describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(Math.max(...s.at.map(Math.abs))).toBeLessThan(w.half - 20) }) })
+describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(w.live(s.at[0], s.at[1], 20)).toBe(true) }) })

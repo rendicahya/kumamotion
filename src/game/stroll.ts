@@ -26,7 +26,7 @@ export class Stroll {
   stopTour() { this.tour = null; this.player.auto = null; this.look = null }
   private point(s: string | [number, number]): [number, number] { return typeof s === 'string' ? PLACES.find(p => p.id === s)!.at : s }
   private leg(T: Walk): boolean { // plan the way to stop i
-    const P = this.player, id = T.tour.stops[T.i]; if (id === 'roof') { const l = this.w.lanes.find(q => q.join); if (!l) return false; const r = this.walk.route(P.x, P.z, l.p[0], l.p[1]); T.p = [...(r?.p ?? []), ...l.p]; T.cross = r?.cross ?? new Map() } else { const a = this.point(id), r = this.walk.route(P.x, P.z, a[0], a[1]); if (!r) return false; T.p = r.p; T.cross = r.cross }
+    const P = this.player, id = T.tour.stops[T.i]; if (id === 'roof') { const l = this.w.lanes.find(q => q.join === true); if (!l) return false; const r = this.walk.route(P.x, P.z, l.p[0], l.p[1]); T.p = [...(r?.p ?? []), ...l.p]; T.cross = r?.cross ?? new Map() } else { const a = this.point(id), r = this.walk.route(P.x, P.z, a[0], a[1]); if (!r) return false; T.p = r.p; T.cross = r.cross }
     let k = 0, b = 1e9; for (let i = 0; i < Math.min(12, T.p.length / 2); i++) { const d = Math.hypot(T.p[i * 2] - P.x, T.p[i * 2 + 1] - P.z); if (d < b) { b = d; k = i } } T.k = k; T.stuck = 0; T.best = 1e9; return true }
   private guide(dt: number, inp: Input) {
     const T = this.tour!, P = this.player; if (inp.enabled && (Math.abs(inp.my) > .5 || Math.abs(inp.mx) > .5)) { this.stopTour(); this.hud.help(t('Tur dihentikan. Silakan jalan sendiri.', 'Walk ended. You are on your own now.'), 4); return }

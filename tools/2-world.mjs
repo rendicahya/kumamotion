@@ -1,34 +1,35 @@
 // Intermediate files → compact runtime world data. usage: node tools/2-world.mjs <rawDir>
 import fs from 'fs'; import zlib from 'zlib'; import sharp from 'sharp'
-import { toXZ, HALF, N, S } from './geo.mjs'; import { loadDem } from './heights.mjs'
+import { toXZ, live, LIVE, NX, NZ, S, X0, X1, Z0, Z1 } from './geo.mjs'; import { loadDem } from './heights.mjs'
 const R = process.argv[2], W = R + '/work', OUT = 'public/data'; fs.mkdirSync(OUT, { recursive: true })
 const osm = JSON.parse(fs.readFileSync(R + '/osm_all.json')), allB = JSON.parse(fs.readFileSync(W + '/buildings.json')), rp = JSON.parse(fs.readFileSync(W + '/roadpolys.json'))
-const bl = allB.filter(q => Math.abs(q.cx) < HALF - 5 && Math.abs(q.cz) < HALF - 5), blFar = allB.filter(q => !(Math.abs(q.cx) < HALF - 5 && Math.abs(q.cz) < HALF - 5))
+const old = q => Math.abs(q.cx) < 1022.95 && Math.abs(q.cz) < 1022.95 // keeps building numbers stable when the map grows
+const bl = allB.filter(q => live(q.cx, q.cz, 5)), blFar = allB.filter(q => !live(q.cx, q.cz, 5)); { const a = bl.filter(old), b = bl.filter(q => !old(q)); bl.length = 0; for (const q of a) bl.push(q); for (const q of b) bl.push(q) }
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-const M = N * 2, P = (N * S) / M // splat raster: M² pixels, P metres each
-const p2 = (v) => ((v + HALF) / P), idx = (x, z) => { const i = Math.floor(p2(x)), j = Math.floor(p2(z)); return i < 0 || j < 0 || i >= M || j >= M ? -1 : j * M + i }
-const svgPath = (pts, k, close = true) => 'M' + pts.map(p => `${((p[0] + HALF) * k).toFixed(2)},${((p[1] + HALF) * k).toFixed(2)}`).join('L') + (close ? 'Z' : '')
-async function raster(body, size = M, crisp = false) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" ${crisp ? 'shape-rendering="crispEdges"' : ''}><rect width="100%" height="100%" fill="#000"/>${body}</svg>`
+const MX = NX * 2, MZ = NZ * 2, P = S / 2 // splat raster: P metres per pixel
+const idx = (x, z) => { const i = Math.floor((x - X0) / P), j = Math.floor((z - Z0) / P); return i < 0 || j < 0 || i >= MX || j >= MZ ? -1 : j * MX + i }
+const svgPath = (pts, k, close = true) => 'M' + pts.map(p => `${((p[0] - X0) * k).toFixed(2)},${((p[1] - Z0) * k).toFixed(2)}`).join('L') + (close ? 'Z' : '')
+async function raster(body, crisp = false) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${MX}" height="${MZ}" ${crisp ? 'shape-rendering="crispEdges"' : ''}><rect width="100%" height="100%" fill="#000"/>${body}</svg>`
   return sharp(Buffer.from(svg), { unlimited: true, limitInputPixels: false }).removeAlpha().raw().toBuffer()
 }
 const mono = (b) => { const o = new Uint8Array(b.length / 3); for (let i = 0; i < o.length; i++) o[i] = b[i * 3]; return o }
-const kM = M / (2 * HALF)
+const kM = 1 / P
 // ---- exact euclidean distance transform → signed distance in metres (positive inside)
 function edt(mask, inside) {
-  const INF = 1e12, f = new Float64Array(M * M); for (let i = 0; i < f.length; i++) f[i] = (mask[i] >= 128) === inside ? INF : 0
-  const v = new Int32Array(M), z = new Float64Array(M + 1), d = new Float64Array(M), g = new Float64Array(M)
-  const pass = (off, st) => { for (let q = 0; q < M; q++) g[q] = f[off + q * st]; let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < M; q++) { let s; do { const r = v[k]; s = (g[q] + q * q - g[r] - r * r) / (2 * q - 2 * r) } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = INF } k = 0; for (let q = 0; q < M; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + g[v[k]] } for (let q = 0; q < M; q++) f[off + q * st] = d[q] }
-  for (let x = 0; x < M; x++) pass(x, M); for (let y = 0; y < M; y++) pass(y * M, 1)
+  const INF = 1e12, f = new Float64Array(MX * MZ); for (let i = 0; i < f.length; i++) f[i] = (mask[i] >= 128) === inside ? INF : 0
+  const Q = Math.max(MX, MZ), v = new Int32Array(Q), z = new Float64Array(Q + 1), d = new Float64Array(Q), g = new Float64Array(Q)
+  const pass = (off, st, M) => { for (let q = 0; q < M; q++) g[q] = f[off + q * st]; let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < M; q++) { let s; do { const r = v[k]; s = (g[q] + q * q - g[r] - r * r) / (2 * q - 2 * r) } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = INF } k = 0; for (let q = 0; q < M; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + g[v[k]] } for (let q = 0; q < M; q++) f[off + q * st] = d[q] }
+  for (let x = 0; x < MX; x++) pass(x, MX, MZ); for (let y = 0; y < MZ; y++) pass(y * MX, 1, MX)
   return f
 }
-function sdf(mask) { const a = edt(mask, true), b = edt(mask, false), o = new Float32Array(M * M); for (let i = 0; i < o.length; i++) { const e = (mask[i] - 127.5) / 255; o[i] = (Math.sqrt(a[i]) - Math.sqrt(b[i]) + (Math.abs(a[i] - b[i]) <= 1.01 ? e * .8 - Math.sign(e) * .5 : -Math.sign(e) * .5)) * P } return o }
+function sdf(mask) { const a = edt(mask, true), b = edt(mask, false), o = new Float32Array(MX * MZ); for (let i = 0; i < o.length; i++) { const e = (mask[i] - 127.5) / 255; o[i] = (Math.sqrt(a[i]) - Math.sqrt(b[i]) + (Math.abs(a[i] - b[i]) <= 1.01 ? e * .8 - Math.sign(e) * .5 : -Math.sign(e) * .5)) * P } return o }
 const thr = (d, t) => { const m = new Uint8Array(d.length); for (let i = 0; i < m.length; i++) m[i] = d[i] > t ? 255 : 0; return m }
 const close = (mask, r) => thr(sdf(thr(sdf(mask), -r)), r)
 
 // =================================================== OSM
 const nodes = new Map(), ntag = new Map(); for (const e of osm) if (e.type === 'node') { nodes.set(e.id, toXZ(e.lat, e.lon)); if (e.tags) ntag.set(e.id, e.tags) }
-const inside = (p, m = 0) => p && Math.abs(p[0]) < HALF - m && Math.abs(p[1]) < HALF - m
+const inside = (p, m = 0) => p && live(p[0], p[1], m)
 const ways = osm.filter(e => e.type === 'way' && e.tags && e.nodes?.some(n => inside(nodes.get(n))))
 const wayPts = (w) => w.nodes.map(n => nodes.get(n)).filter(Boolean)
 const DRIVE = { trunk: 6, primary: 5, secondary: 4, tertiary: 3, residential: 1, unclassified: 2, trunk_link: 4, tertiary_link: 3, service: 0 }
@@ -80,7 +81,7 @@ for (const e of edges) if (isDrive(e) && !e.cov) {
   const lft = [], rgt = []; e.s.forEach((p, i) => { const [tx, tz] = tang(e.s, i); const l = Math.max(1.4, Math.min(e.cl, (e.L[i] || e.cl) - (e.sw ? e.sw * .8 : 0) || e.cl)), r = majorDual(e) ? e.cr : Math.max(1.4, Math.min(e.cr, (e.R[i] || e.cr) - (e.sw ? e.sw * .8 : 0) || e.cr)); lft.push([p[0] + tz * l, p[1] - tx * l]); rgt.push([p[0] - tz * r, p[1] + tx * r]) })
   e.lft = lft; e.rgt = rgt
   body += `<path d="${svgPath([...lft, ...rgt.reverse()], kM)}" fill="#fff" stroke="#fff" stroke-width=".4"/>`
-  for (const p of [e.s[0], e.s.at(-1)]) body += `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="${Math.min(e.cl, e.cr, 5) * kM}" fill="#fff"/>`
+  for (const p of [e.s[0], e.s.at(-1)]) body += `<circle cx="${(p[0] - X0) * kM}" cy="${(p[1] - Z0) * kM}" r="${Math.min(e.cl, e.cr, 5) * kM}" fill="#fff"/>`
 }
 const trams = ways.filter(w => w.tags.railway === 'tram' && w.nodes.some(n => { const p = nodes.get(n); return inside(p) }))
 let tb = ''; for (const w of trams) tb += `<path d="${svgPath(wayPts(w), kM, false)}" fill="none" stroke="#fff" stroke-width="${3.3 * kM}" stroke-linejoin="round"/>`
@@ -93,37 +94,37 @@ const drive = new Uint8Array(car.length); for (let i = 0; i < drive.length; i++)
 const carS = sdf(drive), roadS = sdf(roadMask); console.log('sdf done')
 
 // =================================================== terrain & water
-const dem = await loadDem(R + '/tiles'); const water = new Uint8Array(N * N); for (let i = 0; i < dem.length; i++) if (isNaN(dem[i])) water[i] = 1
+const dem = await loadDem(R + '/tiles'); const water = new Uint8Array(NX * NZ); for (let i = 0; i < dem.length; i++) if (isNaN(dem[i])) water[i] = 1
 { // speckle holes are not water
-  const seen = new Uint8Array(N * N); for (let i = 0; i < water.length; i++) if (water[i] && !seen[i]) { const st = [i], c = []; seen[i] = 1; while (st.length) { const q = st.pop(); c.push(q); for (const d of [1, -1, N, -N]) { const r = q + d; if (r >= 0 && r < N * N && water[r] && !seen[r]) { seen[r] = 1; st.push(r) } } } if (c.length < 60) for (const q of c) water[q] = 0 }
+  const seen = new Uint8Array(NX * NZ); for (let i = 0; i < water.length; i++) if (water[i] && !seen[i]) { const st = [i], c = []; seen[i] = 1; while (st.length) { const q = st.pop(); c.push(q); for (const d of [1, -1, NX, -NX]) { const r = q + d; if (r >= 0 && r < NX * NZ && water[r] && !seen[r]) { seen[r] = 1; st.push(r) } } } if (c.length < 60) for (const q of c) water[q] = 0 }
 }
 function laplace(h, hole, it) { // multi-pass fill
   const q = []; for (let i = 0; i < h.length; i++) if (hole[i]) q.push(i); let front = q.filter(i => isNaN(h[i])); let g = 0
-  while (front.length && g++ < 400) { const nx = [], set = []; for (const i of front) { let s = 0, c = 0; const x = i % N; for (const d of [1, -1, N, -N]) { const r = i + d; if (r < 0 || r >= N * N || (d === 1 && x === N - 1) || (d === -1 && x === 0)) continue; if (!isNaN(h[r])) { s += h[r]; c++ } } if (c) set.push([i, s / c]); else nx.push(i) } for (const [i, v] of set) h[i] = v; front = nx }
-  for (let k = 0; k < it; k++) for (const i of q) { const x = i % N, y = (i / N) | 0; const l = x ? h[i - 1] : h[i], r = x < N - 1 ? h[i + 1] : h[i], u = y ? h[i - N] : h[i], d = y < N - 1 ? h[i + N] : h[i]; h[i] += ((l + r + u + d) / 4 - h[i]) * 1.6 }
+  while (front.length && g++ < 400) { const nx = [], set = []; for (const i of front) { let s = 0, c = 0; const x = i % NX; for (const d of [1, -1, NX, -NX]) { const r = i + d; if (r < 0 || r >= NX * NZ || (d === 1 && x === NX - 1) || (d === -1 && x === 0)) continue; if (!isNaN(h[r])) { s += h[r]; c++ } } if (c) set.push([i, s / c]); else nx.push(i) } for (const [i, v] of set) h[i] = v; front = nx }
+  for (let k = 0; k < it; k++) for (const i of q) { const x = i % NX, y = (i / NX) | 0; const l = x ? h[i - 1] : h[i], r = x < NX - 1 ? h[i + 1] : h[i], u = y ? h[i - NX] : h[i], d = y < NZ - 1 ? h[i + NX] : h[i]; h[i] += ((l + r + u + d) / 4 - h[i]) * 1.6 }
 }
-const surf = Float32Array.from(dem); const nanMask = new Uint8Array(N * N); for (let i = 0; i < dem.length; i++) nanMask[i] = isNaN(dem[i]) ? 1 : 0
+const surf = Float32Array.from(dem); const nanMask = new Uint8Array(NX * NZ); for (let i = 0; i < dem.length; i++) nanMask[i] = isNaN(dem[i]) ? 1 : 0
 laplace(surf, nanMask, 300)
 const H = Float32Array.from(surf)
 { // the flat downtown has spoil heaps, planters and ramps in the survey that read as odd mounds: grey opening, only east of the Tsuboi river
-  const poly = [[375, -1030], [395, -830], [360, -640], [300, -440], [275, -230], [310, -100], [70, 240], [-215, 350], [-520, 560], [-650, 730], [-665, 1030], [-60, 1030], [20, 900], [275, 790], [425, 655], [530, 520], [625, 405], [730, 290], [880, 60], [990, -110], [1030, -160], [1030, -1030]], inP = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > z) !== (e > z) && x < ((d - a) * (z - b)) / (e - b) + a) c = !c } return c }
-  const R0 = 15, pass = (src, f) => { const t = new Float32Array(N * N), o = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let v = src[j * N + i]; for (let k = -R0; k <= R0; k++) v = f(v, src[j * N + Math.min(N - 1, Math.max(0, i + k))]); t[j * N + i] = v } for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let v = t[j * N + i]; for (let k = -R0; k <= R0; k++) v = f(v, t[Math.min(N - 1, Math.max(0, j + k)) * N + i]); o[j * N + i] = v } return o }
-  const op = pass(pass(H, Math.min), Math.max); let n = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, d = H[k] - op[k]; if (d > .45 && !water[k] && inP((i + .5) * S - HALF, (j + .5) * S - HALF)) { H[k] = op[k] + .45 * Math.exp(-(d - .45) * 1.2); n++ } } console.log('flattened mounds', n)
+  const poly = [[375, -1030], [395, -830], [360, -640], [300, -440], [275, -230], [310, -100], [70, 240], [-215, 350], [-520, 560], [-650, 730], [-665, 1030], [-60, 1030], [20, 900], [275, 790], [425, 655], [530, 520], [625, 405], [730, 290], [880, 60], [990, -110], [1060, -190], [1140, -400], [1205, -560], [1265, -655], [1340, -735], [1450, -765], [1550, -755], [1690, -690], [1800, -660], [1950, -665], [2070, -740], [2180, -850], [2290, -960], [2300, -1330], [1030, -1330]], east = [[1190, 60], [1275, -60], [1385, -270], [1455, -420], [1545, -515], [1650, -480], [1760, -390], [1900, -360], [2050, -390], [2150, -460], [2300, -570], [2300, 60]], inP = (x, z) => inR(x, z, poly) || inR(x, z, east), inR = (x, z, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > z) !== (e > z) && x < ((d - a) * (z - b)) / (e - b) + a) c = !c } return c }
+  const R0 = 15, pass = (src, f) => { const t = new Float32Array(NX * NZ), o = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let v = src[j * NX + i]; for (let k = -R0; k <= R0; k++) v = f(v, src[j * NX + Math.min(NX - 1, Math.max(0, i + k))]); t[j * NX + i] = v } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let v = t[j * NX + i]; for (let k = -R0; k <= R0; k++) v = f(v, t[Math.min(NZ - 1, Math.max(0, j + k)) * NX + i]); o[j * NX + i] = v } return o }
+  const op = pass(pass(H, Math.min), Math.max); let n = 0; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i, d = H[k] - op[k]; if (d > .45 && !water[k] && inP((i + .5) * S + X0, (j + .5) * S + Z0)) { H[k] = op[k] + .45 * Math.exp(-(d - .45) * 1.2); n++ } } console.log('flattened mounds', n)
   // ...and excavations (building sites, car-park ramps) that streets would otherwise drop into: grey closing, away from the rivers
-  const cl = pass(pass(H, Math.max), Math.min), wet = pass(Float32Array.from(water), Math.max); let p = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, d = cl[k] - H[k]; if (d > .45 && !wet[k] && inP((i + .5) * S - HALF, (j + .5) * S - HALF)) { H[k] = cl[k] - .45 * Math.exp(-(d - .45) * 1.2); surf[k] = H[k]; p++ } } console.log('filled pits', p)
+  const cl = pass(pass(H, Math.max), Math.min), wet = pass(Float32Array.from(water), Math.max); let p = 0; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i, d = cl[k] - H[k]; if (d > .45 && !wet[k] && inP((i + .5) * S + X0, (j + .5) * S + Z0)) { H[k] = cl[k] - .45 * Math.exp(-(d - .45) * 1.2); surf[k] = H[k]; p++ } } console.log('filled pits', p)
 }// smooth road surfaces inside the road mask only
 {
-  const m = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j * 2) * M + i * 2; m[j * N + i] = Math.max(roadMask[k], car[k]) > 127 && !water[j * N + i] ? 1 : 0 }
-  const blur = (src, r) => { const t = new Float32Array(N * N), o = new Float32Array(N * N), g = []; let s = 0; for (let k = -r; k <= r; k++) { const v = Math.exp(-(k * k) / (r * r / 3)); g.push(v); s += v } for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 0; for (let k = -r; k <= r; k++) a += src[j * N + Math.min(N - 1, Math.max(0, i + k))] * g[k + r]; t[j * N + i] = a / s } for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 0; for (let k = -r; k <= r; k++) a += t[Math.min(N - 1, Math.max(0, j + k)) * N + i] * g[k + r]; o[j * N + i] = a / s } return o }
-  const hm = new Float32Array(N * N); for (let i = 0; i < hm.length; i++) hm[i] = H[i] * m[i]; const a = blur(hm, 5), b = blur(m, 5)
+  const m = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = (j * 2) * MX + i * 2; m[j * NX + i] = Math.max(roadMask[k], car[k]) > 127 && !water[j * NX + i] ? 1 : 0 }
+  const blur = (src, r) => { const t = new Float32Array(NX * NZ), o = new Float32Array(NX * NZ), g = []; let s = 0; for (let k = -r; k <= r; k++) { const v = Math.exp(-(k * k) / (r * r / 3)); g.push(v); s += v } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let a = 0; for (let k = -r; k <= r; k++) a += src[j * NX + Math.min(NX - 1, Math.max(0, i + k))] * g[k + r]; t[j * NX + i] = a / s } for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { let a = 0; for (let k = -r; k <= r; k++) a += t[Math.min(NZ - 1, Math.max(0, j + k)) * NX + i] * g[k + r]; o[j * NX + i] = a / s } return o }
+  const hm = new Float32Array(NX * NZ); for (let i = 0; i < hm.length; i++) hm[i] = H[i] * m[i]; const a = blur(hm, 5), b = blur(m, 5)
   for (let i = 0; i < H.length; i++) if (m[i]) { const v = a[i] / b[i]; if (Math.abs(v - H[i]) < 1.2) H[i] = v }
 }
 const waterY = Float32Array.from(surf); for (let i = 0; i < waterY.length; i++) waterY[i] = NaN
 { // water sits a little below the lowest adjacent bank; bed carved below
-  const dist = new Float32Array(N * N); let fr = []; for (let i = 0; i < water.length; i++) if (water[i]) { const e = [1, -1, N, -N].some(d => !water[i + d]); if (e) { dist[i] = 1; fr.push(i) } } while (fr.length) { const n = []; for (const i of fr) for (const d of [1, -1, N, -N]) { const r = i + d; if (r >= 0 && r < N * N && water[r] && !dist[r]) { dist[r] = dist[i] + 1; n.push(r) } } fr = n }
+  const dist = new Float32Array(NX * NZ); let fr = []; for (let i = 0; i < water.length; i++) if (water[i]) { const e = [1, -1, NX, -NX].some(d => !water[i + d]); if (e) { dist[i] = 1; fr.push(i) } } while (fr.length) { const n = []; for (const i of fr) for (const d of [1, -1, NX, -NX]) { const r = i + d; if (r >= 0 && r < NX * NZ && water[r] && !dist[r]) { dist[r] = dist[i] + 1; n.push(r) } } fr = n }
   for (let i = 0; i < water.length; i++) if (water[i]) { waterY[i] = surf[i] + .05; H[i] = surf[i] - Math.min(2, .5 + dist[i] * .3) }
 }
-const hAt = (x, z, A = H) => { const fx = Math.min(N - 1.001, Math.max(0, (x + HALF) / S - .5)), fz = Math.min(N - 1.001, Math.max(0, (z + HALF) / S - .5)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * N + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + N] * (1 - u) + A[k + N + 1] * u) * v }
+const hAt = (x, z, A = H) => { const fx = Math.min(NX - 1.001, Math.max(0, (x - X0) / S - .5)), fz = Math.min(NZ - 1.001, Math.max(0, (z - Z0) / S - .5)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * NX + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + NX] * (1 - u) + A[k + NX + 1] * u) * v }
 
 // ---- street grades: no step or cross-fall a car could not take. Height limits spread along the street graph, so junctions stay level
 {
@@ -132,8 +133,8 @@ const hAt = (x, z, A = H) => { const fx = Math.min(N - 1.001, Math.max(0, (x + H
     for (let k = 0; k <= n; k++) { const s = L * k / n; let D = Math.hypot(e.s[seg + 1][0] - e.s[seg][0], e.s[seg + 1][1] - e.s[seg][1]); while (acc + D < s - 1e-6 && seg < e.s.length - 2) { acc += D; seg++; D = Math.hypot(e.s[seg + 1][0] - e.s[seg][0], e.s[seg + 1][1] - e.s[seg][1]) } const q = D ? Math.min(1, (s - acc) / D) : 0, x = e.s[seg][0] + (e.s[seg + 1][0] - e.s[seg][0]) * q, z = e.s[seg][1] + (e.s[seg + 1][1] - e.s[seg][1]) * q
       const node = k === 0 ? e.a : k === n ? e.b : -1; let id = node >= 0 ? nodeS.get(node) : undefined; if (id === undefined) { id = P.push({ x, z, h: hAt(x, z), w: 0 }) - 1; link.push([]); if (node >= 0) nodeS.set(node, id) } P[id].w = Math.max(P[id].w, Math.min(9, Math.max(e.cl || 2, e.cr || 2) + .6)); if (pv >= 0 && pv !== id) add(pv, id, L / n); pv = id } }
   const env = (sg) => { const v = P.map(p => p.h * sg), hp = [], up = (i) => { while (i) { const q = (i - 1) >> 1; if (hp[q][0] <= hp[i][0]) break; [hp[q], hp[i]] = [hp[i], hp[q]]; i = q } }, pop = () => { const r = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hp.length) break; if (c + 1 < hp.length && hp[c + 1][0] < hp[c][0]) c++; if (hp[c][0] >= hp[i][0]) break; [hp[c], hp[i]] = [hp[i], hp[c]]; i = c } } return r }; v.forEach((q, i) => { hp.push([q, i]); up(hp.length - 1) }); while (hp.length) { const [d, i] = pop(); if (d > v[i]) continue; for (const [j, l] of link[i]) if (d + l * G < v[j]) { v[j] = d + l * G; hp.push([v[j], j]); up(hp.length - 1) } } return v.map(q => q * sg) }
-  const hi = env(1), lo = env(-1), num = new Float32Array(N * N), den = new Float32Array(N * N), top = new Float32Array(N * N); let n = 0
-  P.forEach((p, i) => { p.y = (hi[i] + lo[i]) / 2 }); P.forEach((p, i) => { const r = p.w + 2, ci = (p.x + HALF) / S, cj = (p.z + HALF) / S; for (let j = Math.max(0, Math.floor(cj - r)); j <= Math.min(N - 1, cj + r); j++) for (let q = Math.max(0, Math.floor(ci - r)); q <= Math.min(N - 1, ci + r); q++) { const d = Math.hypot((q + .5) - ci, (j + .5) - cj) * S; if (d > r) continue; const k = j * N + q, w = Math.exp(-d * d / 6) + 1e-6, f = d < p.w ? 1 : (r - d) / 2; num[k] += p.y * w; den[k] += w; top[k] = Math.max(top[k], f) } })
+  const hi = env(1), lo = env(-1), num = new Float32Array(NX * NZ), den = new Float32Array(NX * NZ), top = new Float32Array(NX * NZ); let n = 0
+  P.forEach((p, i) => { p.y = (hi[i] + lo[i]) / 2 }); P.forEach((p, i) => { const r = p.w + 2, ci = (p.x - X0) / S, cj = (p.z - Z0) / S; for (let j = Math.max(0, Math.floor(cj - r)); j <= Math.min(NZ - 1, cj + r); j++) for (let q = Math.max(0, Math.floor(ci - r)); q <= Math.min(NX - 1, ci + r); q++) { const d = Math.hypot((q + .5) - ci, (j + .5) - cj) * S; if (d > r) continue; const k = j * NX + q, w = Math.exp(-d * d / 6) + 1e-6, f = d < p.w ? 1 : (r - d) / 2; num[k] += p.y * w; den[k] += w; top[k] = Math.max(top[k], f) } })
   for (let k = 0; k < H.length; k++) { if (!den[k] || water[k]) continue; const y = num[k] / den[k], d = y - H[k], a = Math.min(1, Math.max(0, (Math.abs(d) - .1) / .15)) * top[k]; if (a > 0) { H[k] += d * a; surf[k] = H[k]; n++ } } console.log('regraded street cells', n, 'samples', P.length)
 }
 // ---- bridges: deck strips
@@ -147,7 +148,7 @@ for (const e of edges) if (e.bridge && (isDrive(e) || e.hw === 'pedestrian' || e
   const pts = [a, ...s.slice(1, -1), b], T = len(pts); let ya = surfMax(a), yb = surfMax(b), d = 0; if (isDrive(e) && Math.abs(ya - yb) > 3) ya = yb = Math.max(ya, yb)
   bridges.push({ pts: pts.map((p, i) => { if (i) d += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]); const t = d / T; return [p[0], p[1], ya + (yb - ya) * t + .02 + Math.sin(Math.PI * t) * Math.min(.5, T * .006)] }), l, r, sw: e.sw || 0, foot: isDrive(e) ? 0 : 1, major: majorDual(e) ? 1 : 0, name: e.name })
 }
-function waterNear(p, r) { for (let a = 0; a < 8; a++) { const x = p[0] + Math.cos(a * .785) * r, z = p[1] + Math.sin(a * .785) * r, i = ((x + HALF) / S) | 0, j = ((z + HALF) / S) | 0; if (water[j * N + i]) return true } return false }
+function waterNear(p, r) { for (let a = 0; a < 8; a++) { const x = p[0] + Math.cos(a * .785) * r, z = p[1] + Math.sin(a * .785) * r, i = ((x - X0) / S) | 0, j = ((z - Z0) / S) | 0; if (water[j * NX + i]) return true } return false }
 function surfMax(p) { let m = -1e9; for (let a = 0; a < 8; a++) m = Math.max(m, hAt(p[0] + Math.cos(a * .785) * 1.5, p[1] + Math.sin(a * .785) * 1.5, surf)); return m }
 console.log('bridges', bridges.length, bridges.map(b => b.name + ':' + (len(b.pts) | 0) + 'm w' + (b.l + b.r).toFixed(0)).join(' '))
 
@@ -189,7 +190,7 @@ console.log('buildings', B.length, 'arcades', arcades.length)
 if (process.argv.includes('--names')) console.log(B.filter(b => b.name).map(b => `${b.name}(${b.cx | 0},${b.cz | 0},h${b.h},p${b.ps.length})`).join(' '))
 // building height raster (cm above datum)
 let bb = ''; B.forEach((b, i) => { for (const p of b.ps) { const v = Math.round(p.top * 100) + 1000; bb += `<path d="${p.loops.map(l => svgPath(l, kM)).join('')}" fill-rule="evenodd" fill="rgb(${v >> 8},${v & 255},255)"/>` } })
-const br = await raster(bb, M, true); const bH = new Float32Array(M * M); for (let i = 0; i < bH.length; i++) bH[i] = br[i * 3 + 2] > 200 ? ((br[i * 3] << 8) + br[i * 3 + 1] - 1000) / 100 : -100
+const br = await raster(bb, true); const bH = new Float32Array(MX * MZ); for (let i = 0; i < bH.length; i++) bH[i] = br[i * 3 + 2] > 200 ? ((br[i * 3] << 8) + br[i * 3 + 1] - 1000) / 100 : -100
 const bAt = (x, z) => { const i = idx(x, z); return i < 0 ? -100 : bH[i] }
 let ab = ''; for (const a of arcades) ab += `<path d="${svgPath(a.loops[0], kM)}" fill="#fff"/>`; for (const e of edges) if (e.hw === 'pedestrian' && !e.cov) ab += `<path d="${svgPath(e.s, kM, false)}" fill="none" stroke="#fff" stroke-width="${Math.max(4, Math.min(22, e.mL + e.mR)) * kM}"/>`
 const arcMask = mono(await raster(ab))
@@ -214,36 +215,36 @@ const bOut = B.map(b => ({ u: Math.max(0, USE.indexOf(b.usage)), s: Math.max(0, 
 // =================================================== land-cover weights
 const areas = (f, m = 0) => ways.filter(w => f(w.tags) && w.nodes[0] === w.nodes.at(-1)).map(w => svgPath(wayPts(w), kM))
 const castleZone = [[-420, -260], [130, -260], [165, 60], [95, 215], [-60, 330], [-420, 480]]
-const veg = new Float32Array(M * M) // greenness from orthophoto
-for (let i = 0; i < M * M; i++) { const r = ortho[i * 3], g = ortho[i * 3 + 1], b = ortho[i * 3 + 2], l = (r + g + b) / 3; const ex = (2 * g - r - b) / (l + 20); const warm = (r - b) / (l + 20); veg[i] = l < 175 ? Math.max(0, Math.min(1, (ex - .03) * 9 + Math.max(0, warm - .22) * 1.6)) : 0 }
-const boxBlur = (src, r) => { const t = new Float32Array(M * M), o = new Float32Array(M * M), n = 2 * r + 1; for (let y = 0; y < M; y++) { let a = 0; for (let x = -r; x <= r; x++) a += src[y * M + Math.max(0, x)]; for (let x = 0; x < M; x++) { t[y * M + x] = a / n; a += src[y * M + Math.min(M - 1, x + r + 1)] - src[y * M + Math.max(0, x - r)] } } for (let x = 0; x < M; x++) { let a = 0; for (let y = -r; y <= r; y++) a += t[Math.max(0, y) * M + x]; for (let y = 0; y < M; y++) { o[y * M + x] = a / n; a += t[Math.min(M - 1, y + r + 1) * M + x] - t[Math.max(0, y - r) * M + x] } } return o }
+const veg = new Float32Array(MX * MZ) // greenness from orthophoto
+for (let i = 0; i < MX * MZ; i++) { const r = ortho[i * 3], g = ortho[i * 3 + 1], b = ortho[i * 3 + 2], l = (r + g + b) / 3; const ex = (2 * g - r - b) / (l + 20); const warm = (r - b) / (l + 20); veg[i] = l < 175 ? Math.max(0, Math.min(1, (ex - .03) * 9 + Math.max(0, warm - .22) * 1.6)) : 0 }
+const boxBlur = (src, r) => { const t = new Float32Array(MX * MZ), o = new Float32Array(MX * MZ), n = 2 * r + 1; for (let y = 0; y < MZ; y++) { let a = 0; for (let x = -r; x <= r; x++) a += src[y * MX + Math.max(0, x)]; for (let x = 0; x < MX; x++) { t[y * MX + x] = a / n; a += src[y * MX + Math.min(MX - 1, x + r + 1)] - src[y * MX + Math.max(0, x - r)] } } for (let x = 0; x < MX; x++) { let a = 0; for (let y = -r; y <= r; y++) a += t[Math.max(0, y) * MX + x]; for (let y = 0; y < MZ; y++) { o[y * MX + x] = a / n; a += t[Math.min(MZ - 1, y + r + 1) * MX + x] - t[Math.max(0, y - r) * MX + x] } } return o }
 const vb = boxBlur(boxBlur(veg, 3), 3)
 const parkM = mono(await raster(areas(t => t.leisure === 'park' || t.leisure === 'garden' || ['grass', 'forest'].includes(t.landuse) || t.natural === 'wood').map(d => `<path d="${d}" fill="#fff"/>`).join('') + `<path d="${svgPath(castleZone, kM)}" fill="#fff"/>`))
 const lotM = mono(await raster(areas(t => t.amenity === 'parking').map(d => `<path d="${d}" fill="#fff"/>`).join('')))
 const schoolM = mono(await raster(areas(t => t.leisure === 'pitch' || t.leisure === 'playground').map(d => `<path d="${d}" fill="#fff"/>`).join('')))
 
 // ---- output textures. A: carriageway sdf, road sdf, arcade, tram bed | B: grass, sand, parking, ao(building proximity)
-const bm = new Uint8Array(M * M); for (let i = 0; i < bm.length; i++) bm[i] = bH[i] > 0 ? 255 : 0
+const bm = new Uint8Array(MX * MZ); for (let i = 0; i < bm.length; i++) bm[i] = bH[i] > 0 ? 255 : 0
 const bS = sdf(bm)
 const carB = boxBlur(boxBlur(boxBlur(carS, 3), 3), 2), roadB = boxBlur(boxBlur(roadS, 2), 2)
-const A = Buffer.alloc(M * M * 3), Bb = Buffer.alloc(M * M * 3), enc = (d, r = 6) => Math.max(0, Math.min(255, Math.round(127.5 + (d / r) * 127.5)))
+const A = Buffer.alloc(MX * MZ * 3), Bb = Buffer.alloc(MX * MZ * 3), enc = (d, r = 6) => Math.max(0, Math.min(255, Math.round(127.5 + (d / r) * 127.5)))
 const arcB = boxBlur(Float32Array.from(arcMask, v => v / 255), 1), trB = boxBlur(boxBlur(sdf(tramMask), 3), 2)
-for (let i = 0; i < M * M; i++) { A[i * 3] = enc(carB[i]); A[i * 3 + 1] = enc(roadB[i]); A[i * 3 + 2] = enc(trB[i]); const pk = parkM[i] > 127; Bb[i * 3] = Math.round(255 * Math.max(0, Math.min(1, pk ? .25 + vb[i] * 1.4 : vb[i] * 1.3 - .25))); Bb[i * 3 + 1] = schoolM[i] > 127 ? 255 : pk ? Math.round(255 * Math.max(0, .8 - vb[i] * 1.5)) : 0; Bb[i * 3 + 2] = arcMask[i] > 127 ? 255 : lotM[i] > 127 ? 128 : Math.round(110 * Math.max(0, 1 + Math.min(0, bS[i]) / 4)) }
-await sharp(A, { raw: { width: M, height: M, channels: 3 } }).webp({ lossless: true, effort: 5 }).toFile(OUT + '/splatA.webp')
-await sharp(Bb, { raw: { width: M, height: M, channels: 3 } }).resize(M / 2).webp({ quality: 88 }).toFile(OUT + '/splatB.webp')
+for (let i = 0; i < MX * MZ; i++) { A[i * 3] = enc(carB[i]); A[i * 3 + 1] = enc(roadB[i]); A[i * 3 + 2] = enc(trB[i]); const pk = parkM[i] > 127; Bb[i * 3] = Math.round(255 * Math.max(0, Math.min(1, pk ? .25 + vb[i] * 1.4 : vb[i] * 1.3 - .25))); Bb[i * 3 + 1] = schoolM[i] > 127 ? 255 : pk ? Math.round(255 * Math.max(0, .8 - vb[i] * 1.5)) : 0; Bb[i * 3 + 2] = arcMask[i] > 127 ? 255 : lotM[i] > 127 ? 128 : Math.round(110 * Math.max(0, 1 + Math.min(0, bS[i]) / 4)) }
+await sharp(A, { raw: { width: MX, height: MZ, channels: 3 } }).webp({ lossless: true, effort: 5 }).toFile(OUT + '/splatA.webp')
+await sharp(Bb, { raw: { width: MX, height: MZ, channels: 3 } }).resize(MX / 2).webp({ quality: 88 }).toFile(OUT + '/splatB.webp')
 await sharp(W + '/ortho.png').modulate({ brightness: 1.0 }).webp({ quality: 62 }).toFile(OUT + '/ortho.webp')
 
 // =================================================== contours → curbs + edge lines
 function contour(field, iso) { // marching squares on every pixel, returns polylines
   const segs = new Map(); const key = (x, y) => Math.round(x * 64) + ',' + Math.round(y * 64), pt = new Map()
   const add = (a, b) => { const ka = key(...a), kb = key(...b); if (ka === kb) return; pt.set(ka, a); pt.set(kb, b); segs.set(ka, [...(segs.get(ka) || []), kb]) }
-  for (let y = 1; y < M - 2; y++) for (let x = 1; x < M - 2; x++) { const i = y * M + x, a = field[i] - iso, b = field[i + 1] - iso, c = field[i + M + 1] - iso, d = field[i + M] - iso; const k = (a > 0 ? 1 : 0) | (b > 0 ? 2 : 0) | (c > 0 ? 4 : 0) | (d > 0 ? 8 : 0); if (!k || k === 15) continue
+  for (let y = 1; y < MZ - 2; y++) for (let x = 1; x < MX - 2; x++) { const i = y * MX + x, a = field[i] - iso, b = field[i + 1] - iso, c = field[i + MX + 1] - iso, d = field[i + MX] - iso; const k = (a > 0 ? 1 : 0) | (b > 0 ? 2 : 0) | (c > 0 ? 4 : 0) | (d > 0 ? 8 : 0); if (!k || k === 15) continue
     const T = [x + a / (a - b), y], Rr = [x + 1, y + b / (b - c)], Bt = [x + d / (d - c), y + 1], Lf = [x, y + a / (a - d)]
     const tb = { 1: [[Lf, T]], 2: [[T, Rr]], 3: [[Lf, Rr]], 4: [[Rr, Bt]], 5: [[Lf, T], [Rr, Bt]], 6: [[T, Bt]], 7: [[Lf, Bt]], 8: [[Bt, Lf]], 9: [[Bt, T]], 10: [[T, Rr], [Bt, Lf]], 11: [[Bt, Rr]], 12: [[Rr, Lf]], 13: [[Rr, T]], 14: [[T, Lf]] }[k]; for (const s of tb) add(s[0], s[1]) }
   const lines = [], indeg = new Map(); for (const v of segs.values()) for (const k of v) indeg.set(k, (indeg.get(k) || 0) + 1)
   const starts = [...segs.keys()].filter(k => !indeg.get(k)); const walk = (s) => { const l = [pt.get(s)]; let c = s; while (segs.has(c)) { const v = segs.get(c), n = v.pop(); if (!v.length) segs.delete(c); l.push(pt.get(n)); c = n; if (c === s) break } if (l.length > 4) lines.push(l) }
   starts.forEach(walk); while (segs.size) walk(segs.keys().next().value)
-  return lines.map(l => rdp(l, .12).map(p => [(p[0] + .5) * P - HALF, (p[1] + .5) * P - HALF]))
+  return lines.map(l => rdp(l, .12).map(p => [(p[0] + .5) * P + X0, (p[1] + .5) * P + Z0]))
 }
 function rdp(p, e) { const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1; const st = [[0, p.length - 1]]; while (st.length) { const [a, b] = st.pop(); let m = 0, k = -1; const A = p[a], B = p[b], L = Math.hypot(B[0] - A[0], B[1] - A[1]); for (let i = a + 1; i < b; i++) { const d = L < 1e-6 ? Math.hypot(p[i][0] - A[0], p[i][1] - A[1]) : Math.abs((B[0] - A[0]) * (A[1] - p[i][1]) - (A[0] - p[i][0]) * (B[1] - A[1])) / L; if (d > m) { m = d; k = i } } if (m > e) { keep[k] = 1; st.push([a, k], [k, b]) } } return p.filter((_, i) => keep[i]) }
 const sm = carB
@@ -293,15 +294,15 @@ console.log('signal junctions', inter.length, 'signals', signals.length, 'crossw
 const trees = [], cell = new Map(), ck = (x, z) => Math.floor(x / 5) + ',' + Math.floor(z / 5)
 const free = (x, z, r) => { const cx = Math.floor(x / 5), cz = Math.floor(z / 5), k = Math.ceil(r / 5); for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) for (const t of cell.get(cx + i + ',' + (cz + j)) || []) if (Math.hypot(t[0] - x, t[1] - z) < r) return false; return true }
 const plant = (x, z, kind, s) => { const t = [+x.toFixed(2), +z.toFixed(2), kind, +s.toFixed(2)]; trees.push(t); const k = ck(x, z); cell.set(k, [...(cell.get(k) || []), t]) }
-const okGround = (x, z, m) => { const i = idx(x, z); if (i < 0) return false; const w = ((z + HALF) / S | 0) * N + ((x + HALF) / S | 0); return bS[i] < -m && carS[i] < -.6 && !water[w] && arcMask[i] < 128 }
+const okGround = (x, z, m) => { const i = idx(x, z); if (i < 0) return false; const w = ((z - Z0) / S | 0) * NX + ((x - X0) / S | 0); return bS[i] < -m && carS[i] < -.6 && !water[w] && arcMask[i] < 128 }
 const slopeAt = (x, z) => Math.hypot(hAt(x + 1, z) - hAt(x - 1, z), hAt(x, z + 1) - hAt(x, z - 1)) / 2
 // street trees — ginkgo/camphor/zelkova rows on wide pavements
 for (const e of edges) if (drv(e) && e.sw >= 2.8 && !e.bridge) { let nxt = 6; e.s.forEach((p, i) => { const d = (i / (e.s.length - 1)) * e.len; if (d < nxt) return; const t = tang(e.s, i); let ok = false; for (const sd of e.one && majorDual(e) ? [1] : [1, -1]) { const o = (sd > 0 ? e.cl : e.cr) + 1.1, x = p[0] + t[1] * o * sd, z = p[1] - t[0] * o * sd; if (nearInter([x, z], 0) || nearNode(e, d) || marks.cw.some(c => Math.hypot(c.c[0] - x, c.c[1] - z) < c.w / 2 + 3.5)) continue; if (okGround(x, z, 1.6) && free(x, z, 7)) { plant(x, z, /玉名|高森/.test(e.name) ? 2 : e.name === '国道3号' ? 1 : 2, .75 + rnd() * .3); ok = true } } nxt = d + (ok ? 9.5 : 2) }) }
 for (const [id, t] of ntag) if (t.natural === 'tree') { const p = nodes.get(id); if (inside(p, 5) && okGround(p[0], p[1], .5) && free(p[0], p[1], 4)) plant(p[0], p[1], 0, .8 + rnd() * .4) }
 const street = trees.length; const dens = boxBlur(boxBlur(veg, 4), 4)
-const cand = []; for (let y = 8; y < M - 8; y += 4) for (let x = 8; x < M - 8; x += 4) { const i = y * M + x; if (dens[i] > .3) { let l = 0; for (const o of [0, 5, -5, 5 * M, -5 * M]) l += ortho[(i + o) * 3 + 1]; l /= 5; if (l < 118) cand.push([dens[i] + (118 - l) / 200 + rnd() * .15, x, y]) } }
+const cand = []; for (let y = 8; y < MZ - 8; y += 4) for (let x = 8; x < MX - 8; x += 4) { const i = y * MX + x; if (dens[i] > .3) { let l = 0; for (const o of [0, 5, -5, 5 * MX, -5 * MX]) l += ortho[(i + o) * 3 + 1]; l /= 5; if (l < 118) cand.push([dens[i] + (118 - l) / 200 + rnd() * .15, x, y]) } }
 cand.sort((a, b) => b[0] - a[0])
-for (const [sc, x, y] of cand) { const X = (x + rnd() * 3) * P - HALF, Z = (y + rnd() * 3) * P - HALF, i = y * M + x, pk = parkM[i] > 127; if (!okGround(X, Z, pk ? 1.8 : 1.2) || roadS[i] > (pk ? 1.2 : -.3) || slopeAt(X, Z) > .75) continue; const s = pk ? .8 + rnd() * .55 : .4 + rnd() * .3; if (!free(X, Z, pk ? 5.2 + s * 2 : 4)) continue; const r = ortho[i * 3], g = ortho[i * 3 + 1], b = ortho[i * 3 + 2]; const kind = r > g * 1.02 ? (rnd() < .5 ? 3 : 1) : rnd() < .72 ? 0 : rnd() < .5 ? 3 : 2; plant(X, Z, kind, s) }
+for (const [sc, x, y] of cand) { const X = (x + rnd() * 3) * P + X0, Z = (y + rnd() * 3) * P + Z0, i = y * MX + x, pk = parkM[i] > 127; if (!okGround(X, Z, pk ? 1.8 : 1.2) || roadS[i] > (pk ? 1.2 : -.3) || slopeAt(X, Z) > .75) continue; const s = pk ? .8 + rnd() * .55 : .4 + rnd() * .3; if (!free(X, Z, pk ? 5.2 + s * 2 : 4)) continue; const r = ortho[i * 3], g = ortho[i * 3 + 1], b = ortho[i * 3 + 2]; const kind = r > g * 1.02 ? (rnd() < .5 ? 3 : 1) : rnd() < .72 ? 0 : rnd() < .5 ? 3 : 2; plant(X, Z, kind, s) }
 console.log('trees', trees.length, 'street', street)
 
 // =================================================== street furniture
@@ -326,7 +327,7 @@ const stops = [...ntag].filter(([id, t]) => t.railway === 'tram_stop' && inside(
 const clipIn = (l) => l.filter(p => inside(p, 2))
 const r2 = (p) => [+p[0].toFixed(2), +p[1].toFixed(2)]
 const world = {
-  half: HALF, n: N, s: S, m: M, strs,
+  x0: X0, z0: Z0, x1: X1, z1: Z1, nx: NX, nz: NZ, s: S, live: LIVE.map(b => b.map(v => +v.toFixed(2))), strs,
   nodes: gnodes.map(g => r2(g.p)), edges: edges.map(e => ({ a: e.a, b: e.b, h: isPed(e) ? 'ped' : isDrive(e) ? e.hw : 'foot', o: e.one, n: e.name ? str(e.name) : -1, p: resample(e.pts, 4).flatMap(r2), nl: e.nl || 0, cl: +(e.cl || 0).toFixed(2), cr: +(e.cr || 0).toFixed(2), sw: +(e.sw || 0).toFixed(2), l: +e.mL.toFixed(1), r: +e.mR.toFixed(1), br: e.bridge, cv: e.cov, d: majorDual(e) ? 1 : 0 })),
   bridges: bridges.map(b => ({ ...b, pts: b.pts.map(p => p.map(v => +v.toFixed(2))) })), arcades: arcades.map(a => ({ l: a.loops[0].flatMap(r2), t: +a.top.toFixed(2) })),
   arcLines: edges.filter(e => e.cov && /下通|上通|新市街/.test(e.name)).map(e => ({ n: e.name, p: e.s.flatMap(r2), l: e.mL, r: e.mR })),
@@ -339,11 +340,11 @@ const world = {
 const gz = (f, b) => { const z = zlib.gzipSync(b, { level: 9 }); fs.writeFileSync(OUT + '/' + f, z); console.log(f, (z.length / 1024).toFixed(0) + ' KB') }
 gz('world.bin', Buffer.from(JSON.stringify(world)))
 // heights: cm, row-delta encoded int16; water as separate layer
-const enc16 = (A, off) => { const o = new Int16Array(N * N); for (let y = 0; y < N; y++) { let pv = 0; for (let x = 0; x < N; x++) { const v = Math.round((isNaN(A[y * N + x]) ? off : A[y * N + x]) * 100); o[y * N + x] = v - pv; pv = v } } return Buffer.from(o.buffer) }
+const enc16 = (A, off) => { const o = new Int16Array(NX * NZ); for (let y = 0; y < NZ; y++) { let pv = 0; for (let x = 0; x < NX; x++) { const v = Math.round((isNaN(A[y * NX + x]) ? off : A[y * NX + x]) * 100); o[y * NX + x] = v - pv; pv = v } } return Buffer.from(o.buffer) }
 gz('height.bin', enc16(H, 0)); gz('water.bin', enc16(waterY, 0))
 // debug map
-const dbg = Buffer.alloc(M * M * 3); for (let i = 0; i < M * M; i++) { const c = bH[i] > 0 ? [70, 80, 100] : arcMask[i] > 127 ? [250, 160, 90] : trB[i] > 0 ? [120, 200, 120] : car[i] > 127 ? [60, 60, 60] : roadS[i] > 0 ? [190, 185, 175] : lotM[i] > 127 ? [130, 120, 160] : [220 - vb[i] * 120, 225, 210 - vb[i] * 120]; dbg.set(c, i * 3) }
+const dbg = Buffer.alloc(MX * MZ * 3); for (let i = 0; i < MX * MZ; i++) { const c = bH[i] > 0 ? [70, 80, 100] : arcMask[i] > 127 ? [250, 160, 90] : trB[i] > 0 ? [120, 200, 120] : car[i] > 127 ? [60, 60, 60] : roadS[i] > 0 ? [190, 185, 175] : lotM[i] > 127 ? [130, 120, 160] : [220 - vb[i] * 120, 225, 210 - vb[i] * 120]; dbg.set(c, i * 3) }
 const dl = (l, c, w = 1) => `<path d="${svgPath(l, kM, false)}" fill="none" stroke="${c}" stroke-width="${w}"/>`
-let ds = curbs.map(l => dl(l, '#f0f')).join('') + eline.map(l => dl(l, '#fff', .7)).join('') + marks.dash.map(l => dl(l, '#ff0')).join('') + marks.center.map(l => dl(l, '#fa0', 1.5)).join('') + marks.cw.map(c => dl([[c.c[0] + c.t[1] * c.w / 2, c.c[1] - c.t[0] * c.w / 2], [c.c[0] - c.t[1] * c.w / 2, c.c[1] + c.t[0] * c.w / 2]], c.sig ? '#0ff' : '#08f', c.d * kM)).join('') + marks.stop.map(s => dl([s.a, s.b], '#f00', 2)).join('') + trees.map(t => `<circle cx="${(t[0] + HALF) * kM}" cy="${(t[1] + HALF) * kM}" r="${t[3] * 5}" fill="${['#0a0', '#cc0', '#6c0', '#f8c'][t[2]]}" fill-opacity=".6"/>`).join('') + bridges.map(b => dl(b.pts, '#00f', 3)).join('') + props.lamp.map(p => `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="2" fill="#f00"/>`).join('') + props.pole.flat().map(p => `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="2" fill="#a0f"/>`).join('')
-await sharp(dbg, { raw: { width: M, height: M, channels: 3 } }).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${M}" height="${M}">${ds}</svg>`) }]).png().toFile(R + '/../ref/dbg.png')
+let ds = curbs.map(l => dl(l, '#f0f')).join('') + eline.map(l => dl(l, '#fff', .7)).join('') + marks.dash.map(l => dl(l, '#ff0')).join('') + marks.center.map(l => dl(l, '#fa0', 1.5)).join('') + marks.cw.map(c => dl([[c.c[0] + c.t[1] * c.w / 2, c.c[1] - c.t[0] * c.w / 2], [c.c[0] - c.t[1] * c.w / 2, c.c[1] + c.t[0] * c.w / 2]], c.sig ? '#0ff' : '#08f', c.d * kM)).join('') + marks.stop.map(s => dl([s.a, s.b], '#f00', 2)).join('') + trees.map(t => `<circle cx="${(t[0] - X0) * kM}" cy="${(t[1] - Z0) * kM}" r="${t[3] * 5}" fill="${['#0a0', '#cc0', '#6c0', '#f8c'][t[2]]}" fill-opacity=".6"/>`).join('') + bridges.map(b => dl(b.pts, '#00f', 3)).join('') + props.lamp.map(p => `<circle cx="${(p[0] - X0) * kM}" cy="${(p[1] - Z0) * kM}" r="2" fill="#f00"/>`).join('') + props.pole.flat().map(p => `<circle cx="${(p[0] - X0) * kM}" cy="${(p[1] - Z0) * kM}" r="2" fill="#a0f"/>`).join('')
+await sharp(dbg, { raw: { width: MX, height: MZ, channels: 3 } }).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${MX}" height="${MZ}">${ds}</svg>`) }]).png().toFile(R + '/../ref/dbg.png')
 await sharp(R + '/../ref/dbg.png').extract({ left: 1100, top: 2700, width: 1000, height: 1000 }).resize(1600).toFile(R + '/../ref/dbg2.png'); await sharp(R + '/../ref/dbg.png').resize(1500).toFile(R + '/../ref/dbg1.png')

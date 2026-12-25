@@ -4,7 +4,7 @@ import type { CSM } from 'three/addons/csm/CSM.js'
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
 export const U = {
   uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 },
-  uLamp: { value: black as THREE.Texture }, uHgt: { value: black as THREE.Texture }, uHalf: { value: 771 },
+  uLamp: { value: black as THREE.Texture }, uHgt: { value: black as THREE.Texture }, uMap: { value: new THREE.Vector4(0, 0, 1, 1) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(.6, .7, .8) }, uFogSun: { value: new THREE.Color(1, .9, .7) }, uFogD: { value: .00022 }, uSkyAmb: { value: new THREE.Color(.5, .6, .7) },
   uHL: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHD: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) },
@@ -25,9 +25,9 @@ export interface PatchOpts {
 }
 const FPARS = /* glsl */`
 varying vec3 vWP; varying vec3 vWN;
-uniform float uTime,uNight,uWet,uRain,uHalf,uFogD; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb;
+uniform float uTime,uNight,uWet,uRain,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb;
 ${NOISE}
-uniform vec4 uHL[5],uHD[5]; float wetF;
+uniform vec4 uHL[5],uHD[5]; float wetF,wetK=1.;
 vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<5;i++){ if(uHL[i].w<.01) continue; vec3 d=p-uHL[i].xyz; float L=length(d); if(L>48.) continue; d/=max(L,.01); float c=dot(d,uHD[i].xyz); float k=smoothstep(.86,.985,c)*smoothstep(48.,8.,L)*uHL[i].w/(1.+L*L*.012); s+=k*(.35+.65*max(dot(n,-d),0.)); } return s*vec3(1.,.94,.8); }
 vec3 aerial(vec3 col,vec3 wp){ vec3 d=wp-cameraPosition; float L=length(d); vec3 v=d/max(L,.001);
  float hf=exp(-max(min(wp.y,cameraPosition.y)-20.,0.)*.0016); float f=1.-exp(-pow(L*uFogD*hf,1.15));
@@ -47,13 +47,13 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
     const wet = o.wet ?? 1
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${FPARS}\n${o.fPars ?? ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 envS=texture2D(uLamp,(vWP.xz+uHalf)/(2.*uHalf)); float hAG=vWP.y-texture2D(uHgt,(vWP.xz+uHalf)/(2.*uHalf)).r;\n${o.color ?? ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 envS=texture2D(uLamp,(vWP.xz-uMap.xy)*uMap.zw); float hAG=vWP.y-texture2D(uHgt,(vWP.xz-uMap.xy)*uMap.zw).r;\n${o.color ?? ''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n wetF=0.;\n${o.normal ?? ''}
- ${wet ? `{ float wt=uWet*${wet.toFixed(2)}*smoothstep(-.1,.75,vWN.y)*smoothstep(.02,.2,envS.a); float pd=smoothstep(.35,.62,fbm2(vWP.xz*.35)); wetF=wt*smoothstep(.5,.95,vWN.y); diffuseColor.rgb*=1.-.45*wt; roughnessFactor=mix(roughnessFactor,mix(.38,.07,pd),wetF); }` : ''}`)
+ ${wet ? `{ float wt=uWet*${wet.toFixed(2)}*wetK*smoothstep(-.1,.75,vWN.y)*smoothstep(.02,.2,envS.a); float pd=smoothstep(.35,.62,fbm2(vWP.xz*.35)); wetF=wt*smoothstep(.5,.95,vWN.y); diffuseColor.rgb*=1.-.45*wt; roughnessFactor=mix(roughnessFactor,mix(.38,.07,pd),wetF); }` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
  { float fall=exp(-max(hAG-3.5,0.)*.27)*smoothstep(-6.,-1.,hAG); totalEmissiveRadiance+=diffuseColor.rgb*envS.rgb*uNight*.62*fall*${(o.lamp ?? 1).toFixed(2)}*(.72+.28*vWN.y); if(uNight>.02){ totalEmissiveRadiance+=diffuseColor.rgb*beams(vWP,vWN)*uNight;
- if(wetF>.01){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42+uHalf)/(2.*uHalf)).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
+ if(wetF>.01){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
       .replace('#include <fog_fragment>', `${o.end ?? ''}\n${o.fog === false ? '' : 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);'}\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,60.);`)
   }

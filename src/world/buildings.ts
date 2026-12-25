@@ -1,4 +1,5 @@
 // City buildings: every PLATEAU footprint prism becomes walls (facade array), shopfronts, parapets, roofs, balconies, rooftop plant and signs.
+import { ranged } from '../gfx/range'
 import * as THREE from 'three'
 import facades from '../data/facades.json'
 import signs from '../data/signs.json'
@@ -14,7 +15,7 @@ const CH = 128
 const order: string[] = Array.isArray(facades) ? facades as unknown as string[] : (facades as { order: string[] }).order
 export const F = (n: string) => Math.max(0, order.indexOf(n))
 export type Rect = [number, number, number, number]
-export const SIGN = signs as unknown as { w: number; h: number; shops: number; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; name: Record<string, Rect> }
+export const SIGN = signs as unknown as { w: number; h: number; shops: number; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; name: Record<string, Rect> }
 export class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; a: number[] = []; m: number[] = []; i: number[] = []
   quad(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, uv: Rect, c: RGB, a: [number, number, number, number], m: [number, number]) {
@@ -37,6 +38,8 @@ export class SignGeo { // atlas quads, authored as free-standing oriented rectan
     this.p.push(x - tx * w / 2, y - h / 2, z - tz * w / 2, x + tx * w / 2, y - h / 2, z + tz * w / 2, x + tx * w / 2, y + h / 2, z + tz * w / 2, x - tx * w / 2, y + h / 2, z - tz * w / 2)
     for (let k = 0; k < 4; k++) { this.n.push(nx, 0, nz); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); if (back) this.rect(x, y, z, w, h, -nx, -nz, r, glow)
   }
+  /** Free quad: a→b along the bottom edge seen from the front, c above b, d above a. */
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], r: Rect, glow = 0) { const o = this.p.length / 3, W = SIGN.w, H = SIGN.h, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H, x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...n) || 1; for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3) }
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, v => Math.round(v * 127)), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('aG', new THREE.BufferAttribute(new Float32Array(this.g), 1)); g.setIndex(this.i); g.computeBoundingSphere(); return g
   }
@@ -113,8 +116,8 @@ export const LANDMARK = /熊本城|天守|櫓|本丸御殿|長塀|監物/
 export async function buildCity(w: World, col: Collider, m: CityMaterials, skip: (name: string, x: number, z: number, b: Building) => boolean, yieldUi: (f: number) => Promise<void>): Promise<CityOut> {
   const chunks = new Map<string, { f: Quads; s: Quads; g: Geo; r: Geo; k: SignGeo }>(), lamps: LampSpot[] = [], entrances: CityOut['entrances'] = []
   const chunk = (x: number, z: number) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { f: new Quads(), s: new Quads(), g: new Geo(), r: new Geo(), k: new SignGeo() }); return c }
-  const RN = 1408, roof = new Float32Array(RN * RN).fill(-999), rk = RN / (2 * w.half)
-  const raster = (l: number[], t: number) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < l.length; i += 4) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]) } for (let j = Math.max(0, Math.floor((z0 + w.half) * rk)); j <= Math.min(RN - 1, (z1 + w.half) * rk); j++) for (let i = Math.max(0, Math.floor((x0 + w.half) * rk)); i <= Math.min(RN - 1, (x1 + w.half) * rk); i++) if (pointInPoly((i + .5) / rk - w.half, (j + .5) / rk - w.half, l, 4)) { const k = j * RN + i; if (t > roof[k]) roof[k] = t } }
+  const { x0: X0, z0: Z0, x1: X1, z1: Z1 } = w.j, rk = 1 / 1.46, RN = Math.ceil((X1 - X0) * rk), RZ = Math.ceil((Z1 - Z0) * rk), roof = new Float32Array(RN * RZ).fill(-999)
+  const raster = (l: number[], t: number) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < l.length; i += 4) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]) } for (let j = Math.max(0, Math.floor((z0 - Z0) * rk)); j <= Math.min(RZ - 1, (z1 - Z0) * rk); j++) for (let i = Math.max(0, Math.floor((x0 - X0) * rk)); i <= Math.min(RN - 1, (x1 - X0) * rk); i++) if (pointInPoly((i + .5) / rk + X0, (j + .5) / rk + Z0, l, 4)) { const k = j * RN + i; if (t > roof[k]) roof[k] = t } }
   const B = w.j.buildings; let t0 = performance.now()
   for (let bi = 0; bi < B.length; bi++) {
     if (performance.now() - t0 > 40) { await yieldUi(bi / B.length); t0 = performance.now() }
@@ -189,7 +192,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
     if ((b.u === 5 || b.u === 6 || b.u === 7) && H > 13 && r() < .3) { const e = frontEdge(ml); if (e && e.len > 7) { const W = Math.min(e.len * .8, 9), hh = W / 2, y = mainP.t + .8 + hh / 2, x = e.x - e.nx * .6, z = e.z - e.nz * .6, R = pick(SIGN.board, r()); C.k.rect(x + e.nx * .16, y, z + e.nz * .16, W, hh, e.nx, e.nz, R, .85); C.r.box(x, y - hh / 2, z, W / 2 + .1, hh, .13, Math.atan2(e.nx, e.nz), [.6, .6, .6], L.metal, { bottom: true }); for (const q of [-.4, 0, .4]) { const X = x + e.nz * W * q, Z = z - e.nx * W * q; C.r.rod([X, mainP.t - 1, Z], [X, y + hh / 2, Z], .07, [.45, .45, .46], L.metal, 4); C.r.rod([X - e.nx * 2, mainP.t - 1, Z - e.nz * 2], [X, y + hh * .2, Z], .06, [.45, .45, .46], L.metal, 4) } } }
   }
   const group = new THREE.Group(); group.name = 'city'
-  for (const c of chunks.values()) { for (const [g, mt, cast] of [[c.f.build(), m.facade, true], [c.s.build(), m.shop, false], [c.g.build(), m.solid, true], [c.r.build(), m.solid, true], [c.k.build(), m.sign, false]] as const) { const o = meshOf(g, mt, cast); if (o) group.add(o) } }
+  for (const c of chunks.values()) { for (const [g, mt, cast, rg] of [[c.f.build(), m.facade, true, 0], [c.s.build(), m.shop, false, 600], [c.g.build(), m.solid, true, 400], [c.r.build(), m.solid, true, 0], [c.k.build(), m.sign, false, 650]] as const) { const o = meshOf(g, mt, cast); if (o) group.add(rg ? ranged(o, rg) : o) } }
   return { group, lamps, roof, roofN: RN, entrances }
 }
 interface Rect3 { x: number; z: number; w: number; d: number; r: number }
