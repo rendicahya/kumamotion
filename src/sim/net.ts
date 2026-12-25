@@ -75,6 +75,13 @@ export class WalkNet {
         const p = this.walks[id].path; for (let s = R() * 6; s < p.length; s += 6) { const q = p.at(s), k = this.ck(q[0], q[1]); const c = this.cells.get(k); if (c) c.push([id, s]); else this.cells.set(k, [[id, s]]) } } })
     for (const l of w.lanes) { const p = new Path(l.p), id = this.walks.push({ id: this.walks.length, path: p, half: l.half, node: [-1, -1], kind: 2, w: 2.6 }) - 1; for (let s = 2; s < p.length; s += 6) { const q = p.at(s), k = this.ck(q[0], q[1]); const c = this.cells.get(k); if (c) c.push([id, s]); else this.cells.set(k, [[id, s]]) } if (l.join) this.join(id, 0, l.join === 'street') }
   }
+  /** Parked bicycles stay off stairs, corners and walking lines: moved aside where there is room, else taken away. */
+  tidy<T extends number[]>(bikes: T[]): T[] {
+    return bikes.filter(b => { if (this.w.groundAt(b[0], b[1]) - this.w.heightAt(b[0], b[1]) > .35) return false
+      for (let k = 0; k < 2; k++) { let d = 1.05, px = 0, pz = 0; for (const w of this.walks) { const m = w.path.at(w.path.length / 2); if (Math.hypot(m[0] - b[0], m[1] - b[1]) > w.path.length / 2 + 2) continue; if (!k) for (const e of [0, 1e9]) { const o = w.path.at(e); if (Math.hypot(o[0] - b[0], o[1] - b[1]) < 3.6) return false } const q = w.path.nearest(b[0], b[1]); if (q.d < d) { d = q.d; const o = w.path.at(q.s); px = o[0]; pz = o[1] } } if (d >= 1.05) return true
+        if (k) return false; const l = d > .05 ? d : 1, x = px + (b[0] - px) / l * 1.12, z = pz + (b[1] - pz) / l * 1.12, y = this.w.groundAt(x, z); if (d <= .05 || !this.col.free(x, z, .3, y, 1.2) || this.w.carriage(x, z) > -.2 && this.w.carriage(b[0], b[1]) <= -.2) return false; b[0] = x; b[1] = z }
+      return true })
+  }
   /** Ties one end of a hand-laid lane to the nearest mapped walk, both ways. */
   private join(id: number, end: 0 | 1, street = false) {
     const p = this.walks[id].path.at(end ? 1e9 : 0); let b: [number, 0 | 1] | null = null, bd = 60
