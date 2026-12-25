@@ -2,8 +2,10 @@
 // Runs against the shipped city data, so a bad rebuild of the pipeline fails here before it is deployed.
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { STAMPS, STORIES } from '../src/game/missions'
+import { chirp, synthBell } from '../src/core/bellsynth'
+import { BEAT, CrossBells, SITES, type Speaker } from '../src/sim/crossbell'
 import { RoadNet } from '../src/sim/net'
 import { Signals } from '../src/sim/signals'
 import { World, type WorldJson } from '../src/world/data'
@@ -25,4 +27,18 @@ describe('road network', () => {
   it('continues from every connected lane', () => { for (const d of net.dirs) if (d?.main) expect(net.out[d.to].length).toBeGreaterThan(0) })
 })
 describe('signals', () => { it('never gives crossing phases green together', () => { for (let t = 0; t < 400; t++) { sig.update(.5); w.j.inter.forEach((_, i) => { expect(sig.walk(i, 0) && sig.walk(i, 1)).toBe(false) }) } }) })
+describe('audible pedestrian signals', () => {
+  beforeAll(() => { vi.spyOn(w, 'carriage').mockReturnValue(-2) }) // the road surface map is an image, which only the browser decodes
+  it('finds every listed junction, with a speaker at both ends of each crossing', () => { const b = new CrossBells(w, new Signals(w)); expect(new Set(b.list.map(c => c.it)).size).toBe(SITES.length); for (const c of b.list) { expect(c.speakers.length % 2).toBe(0); } })
+  it('calls only on a green man, inside its hours, with the kerbs taking turns', () => {
+    const g = new Signals(w), b = new CrossBells(w, g), c = b.list.find(q => q.name === '通町筋' && q.speakers.some(s => s.bell === 'piyo'))!, P = c.speakers[0], own = new Set(c.speakers), log: [number, Speaker][] = []
+    for (let i = 0; i < 4000; i++) { g.update(.02); b.update(12, P.x, P.z, s => { if (own.has(s)) { expect(g.walk(c.it, c.ph)).toBe(true); log.push([i * .02, s]) } }) }
+    const beats = [...new Set(log.map(q => q[0]))]; expect(beats.length).toBeGreaterThan(8); beats.forEach((t, i) => { const now = new Set(log.filter(q => q[0] === t).map(q => q[1].bell)); expect(now.size).toBe(1); if (i && t - beats[i - 1] < 3) { expect(t - beats[i - 1]).toBeCloseTo(BEAT, 1); expect(now.has(log.find(q => q[0] === beats[i - 1])![1].bell)).toBe(false) } })
+    let n = 0; for (let i = 0; i < 4000; i++) { g.update(.02); b.update(23, P.x, P.z, () => { n++ }) } expect(n).toBe(0)
+  })
+  it('sings at the measured pitches', () => {
+    const sr = 48000, hz = (a: Float32Array, t0: number, t1: number) => { let n = 0; for (let i = t0 * sr | 0; i < (t1 * sr | 0); i++) if (a[i] <= 0 && a[i + 1] > 0) n++; return n / (t1 - t0) }, k = synthBell('kakko', sr)
+    expect(Math.abs(hz(k, .005, .1) - 1109)).toBeLessThan(15); expect(Math.abs(hz(k, .4, .58) - 889)).toBeLessThan(10); expect(chirp(0)).toBe(2350); expect(chirp(.165)).toBeLessThan(1520); for (const b of ['piyo', 'piyopiyo', 'kakko', 'kakakko'] as const) expect(Math.max(...synthBell(b, sr))).toBeLessThanOrEqual(1.05)
+  })
+})
 describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(w.live(s.at[0], s.at[1], 20)).toBe(true) }) })
