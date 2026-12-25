@@ -13,14 +13,17 @@ export interface WorldJson {
   arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
   inter: { c: [number, number]; r: number }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
-  far: { t: number; g: number; l: number[] }[]; trees: [number, number, number, number][]
+  far: { t: number; g: number; l: number[] }[]; trees: [x: number, z: number, kind: number, scale: number, y?: number][]
   props: { pole: number[][][]; lamp: number[][]; vend: number[][]; bus: number[][]; bike: number[][]; sign: number[][]; guard: number[][] }
-  parked: number[][]; tram: { e: number[]; w: number[]; stops: Stop[] }; buildings: Building[]
+  parked: number[][]; tram: { e: number[]; w: number[]; be: number[]; bw: number[]; spur: [number[], number[]]; stops: Stop[] }; buildings: Building[]
 }
 interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, number, number, number] }
+/** Walkable floor above the terrain: a terrace, a stair or a footbridge. */
+export interface Deck { l: number[]; y: (x: number, z: number) => number; box: [number, number, number, number] }
 export class World {
+  readonly decks: Deck[] = []; private deckBox: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9]
   readonly h: Float32Array; readonly wy: Float32Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
-  splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), 255 at 3072²
+  splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), half a metre per texel
   splatBmp!: ImageBitmap
   constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
     const n = j.n, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * n); for (let y = 0; y < n; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
@@ -30,6 +33,10 @@ export class World {
   static async load(): Promise<World> {
     const [j, h, w, s] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp')])
     const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = pixels(s); return wd
+  }
+  addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
+    const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
+    this.decks.push({ l, y: typeof y === 'number' ? () => y : y, box: b }); const B = this.deckBox; B[0] = Math.min(B[0], b[0]); B[1] = Math.min(B[1], b[1]); B[2] = Math.max(B[2], b[2]); B[3] = Math.max(B[3], b[3])
   }
   get half() { return this.j.half }
   private grid(A: Float32Array, x: number, z: number): number {
@@ -50,6 +57,7 @@ export class World {
       const i = b.path.seg(s), t = (s - b.path.acc[i]) / (b.path.acc[i + 1] - b.path.acc[i] || 1), dy = b.ys[i] + (b.ys[i + 1] - b.ys[i]) * t
       if (y > dy - 1.6) g = Math.max(g, dy)
     }
+    const B = this.deckBox; if (x > B[0] && z > B[1] && x < B[2] && z < B[3]) for (const d of this.decks) { const b = d.box; if (x < b[0] || z < b[1] || x > b[2] || z > b[3] || !pointInPoly(x, z, d.l)) continue; const dy = d.y(x, z); if (y > dy - .9) g = Math.max(g, dy) }
     return g
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }

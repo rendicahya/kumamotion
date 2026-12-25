@@ -5,7 +5,7 @@ const R = process.argv[2], W = R + '/work', OUT = 'public/data'; fs.mkdirSync(OU
 const osm = JSON.parse(fs.readFileSync(R + '/osm_all.json')), allB = JSON.parse(fs.readFileSync(W + '/buildings.json')), rp = JSON.parse(fs.readFileSync(W + '/roadpolys.json'))
 const bl = allB.filter(q => Math.abs(q.cx) < HALF - 5 && Math.abs(q.cz) < HALF - 5), blFar = allB.filter(q => !(Math.abs(q.cx) < HALF - 5 && Math.abs(q.cz) < HALF - 5))
 let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-const M = 3072, P = (N * S) / M // splat raster: M² pixels, P metres each
+const M = N * 2, P = (N * S) / M // splat raster: M² pixels, P metres each
 const p2 = (v) => ((v + HALF) / P), idx = (x, z) => { const i = Math.floor(p2(x)), j = Math.floor(p2(z)); return i < 0 || j < 0 || i >= M || j >= M ? -1 : j * M + i }
 const svgPath = (pts, k, close = true) => 'M' + pts.map(p => `${((p[0] + HALF) * k).toFixed(2)},${((p[1] + HALF) * k).toFixed(2)}`).join('L') + (close ? 'Z' : '')
 async function raster(body, size = M, crisp = false) {
@@ -82,7 +82,7 @@ for (const e of edges) if (isDrive(e) && !e.cov) {
   body += `<path d="${svgPath([...lft, ...rgt.reverse()], kM)}" fill="#fff" stroke="#fff" stroke-width=".4"/>`
   for (const p of [e.s[0], e.s.at(-1)]) body += `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="${Math.min(e.cl, e.cr, 5) * kM}" fill="#fff"/>`
 }
-const trams = ways.filter(w => w.tags.railway === 'tram' && w.nodes.some(n => { const p = nodes.get(n); return inside(p) && p[0] > -420 }))
+const trams = ways.filter(w => w.tags.railway === 'tram' && w.nodes.some(n => { const p = nodes.get(n); return inside(p) }))
 let tb = ''; for (const w of trams) tb += `<path d="${svgPath(wayPts(w), kM, false)}" fill="none" stroke="#fff" stroke-width="${3.3 * kM}" stroke-linejoin="round"/>`
 const tramMask = close(mono(await raster(tb)), 1.2)
 const svc = mono(await raster(edges.filter(e => e.hw === 'service' && e.lft).map(e => `<path d="${svgPath([...e.lft, ...e.rgt], kM)}" fill="#fff"/>`).join('')))
@@ -106,7 +106,7 @@ const surf = Float32Array.from(dem); const nanMask = new Uint8Array(N * N); for 
 laplace(surf, nanMask, 300)
 const H = Float32Array.from(surf)
 { // the flat downtown has spoil heaps, planters and ramps in the survey that read as odd mounds: grey opening, only east of the Tsuboi river
-  const poly = [[360, -768], [262, -200], [310, -100], [70, 240], [-215, 350], [-520, 560], [-690, 768], [385, 768], [768, 305], [768, -768]], inP = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > z) !== (e > z) && x < ((d - a) * (z - b)) / (e - b) + a) c = !c } return c }
+  const poly = [[375, -1030], [395, -830], [360, -640], [300, -440], [275, -230], [310, -100], [70, 240], [-215, 350], [-520, 560], [-650, 730], [-665, 1030], [-60, 1030], [20, 900], [275, 790], [425, 655], [530, 520], [625, 405], [730, 290], [880, 60], [990, -110], [1030, -160], [1030, -1030]], inP = (x, z) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [d, e] = poly[j]; if ((b > z) !== (e > z) && x < ((d - a) * (z - b)) / (e - b) + a) c = !c } return c }
   const R0 = 15, pass = (src, f) => { const t = new Float32Array(N * N), o = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let v = src[j * N + i]; for (let k = -R0; k <= R0; k++) v = f(v, src[j * N + Math.min(N - 1, Math.max(0, i + k))]); t[j * N + i] = v } for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let v = t[j * N + i]; for (let k = -R0; k <= R0; k++) v = f(v, t[Math.min(N - 1, Math.max(0, j + k)) * N + i]); o[j * N + i] = v } return o }
   const op = pass(pass(H, Math.min), Math.max); let n = 0; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, d = H[k] - op[k]; if (d > .45 && !water[k] && inP((i + .5) * S - HALF, (j + .5) * S - HALF)) { H[k] = op[k] + .45 * Math.exp(-(d - .45) * 1.2); n++ } } console.log('flattened mounds', n)
   // ...and excavations (building sites, car-park ramps) that streets would otherwise drop into: grey closing, away from the rivers
@@ -318,7 +318,9 @@ console.log(Object.entries(props).map(([k, v]) => k + ':' + v.length).join(' '),
 
 // =================================================== tram route
 const T = (id) => wayPts(ways.find(w => w.id === id)).map(p => p); const j = (...a) => a.reduce((o, l) => { if (o.length && Math.hypot(o.at(-1)[0] - l[0][0], o.at(-1)[1] - l[0][1]) > Math.hypot(o.at(-1)[0] - l.at(-1)[0], o.at(-1)[1] - l.at(-1)[1])) l = l.slice().reverse(); return [...o, ...(o.length ? l.slice(1) : l)] }, [])
-const tramE = j(T(24926101), T(24927210), T(24927209), T(188452403), T(1332169620)), tramW = j(T(1332169622), T(1086686018), T(1086686029), T(1086686017))
+const eastE = [T(24927210), T(24927209), T(188452403), T(1332169620), T(1332169621), T(24927254)], westW = [T(1086686030), T(1332169623), T(1332169622), T(1086686018), T(1086686029), T(1086686017)]
+// line A runs to Kumamoto Station, line B turns off west of Karashimachō towards Kami-Kumamoto
+const tramE = j(T(24927207), T(24926101), ...eastE), tramW = j(...westW, T(1086686009)), spurE = j(T(24926099), T(342293984), T(342293983)), spurW = j(T(996245121), T(996245122), T(996245120)), tramBE = j(spurE, T(24926101), ...eastE), tramBW = j(...westW, spurW)
 const stops = [...ntag].filter(([id, t]) => t.railway === 'tram_stop' && inside(nodes.get(id), 10)).map(([id, t]) => ({ n: t.name, en: t['name:en'], ref: t.ref, p: nodes.get(id) }))
 // keep trams off the straight-bridge kink
 const clipIn = (l) => l.filter(p => inside(p, 2))
@@ -332,7 +334,7 @@ const world = {
   curbs: curbs.map(l => l.flatMap(r2)), eline: eline.map(l => l.flatMap(r2)), marks: { cw: marks.cw.map(c => ({ c: r2(c.c), t: r2(c.t), w: +c.w.toFixed(2), d: c.d, s: c.sig })), stop: marks.stop.map(s => [...r2(s.a), ...r2(s.b)]), tomare: marks.tomare.map(t => [...r2(t.p), ...r2(t.t), +t.w.toFixed(2)]), dash: marks.dash.map(l => l.flatMap(r2)), center: marks.center.map(l => l.flatMap(r2)) },
   far: blFar.flatMap(q => parts(q).map(p => ({ t: +p.top.toFixed(1), g: +q.y0.toFixed(1), l: p.loops[0].flatMap(v => [Math.round(v[0] * 10), Math.round(v[1] * 10)]) }))),
   trees, props: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, k === 'pole' ? v.map(l => l.map(q => q.map(x => +x.toFixed(2)))) : v.map(q => q.map(x => +x.toFixed(2)))])), parked,
-  tram: { e: clipIn(tramE).flatMap(r2), w: clipIn(tramW).flatMap(r2), stops: stops.map(s => ({ ...s, p: r2(s.p) })) }, buildings: bOut,
+  tram: { e: clipIn(tramE).flatMap(r2), w: clipIn(tramW).flatMap(r2), be: clipIn(tramBE).flatMap(r2), bw: clipIn(tramBW).flatMap(r2), spur: [clipIn(spurE).flatMap(r2), clipIn(spurW).flatMap(r2)], stops: stops.map(s => ({ ...s, p: r2(s.p) })) }, buildings: bOut,
 }
 const gz = (f, b) => { const z = zlib.gzipSync(b, { level: 9 }); fs.writeFileSync(OUT + '/' + f, z); console.log(f, (z.length / 1024).toFixed(0) + ' KB') }
 gz('world.bin', Buffer.from(JSON.stringify(world)))
@@ -344,4 +346,4 @@ const dbg = Buffer.alloc(M * M * 3); for (let i = 0; i < M * M; i++) { const c =
 const dl = (l, c, w = 1) => `<path d="${svgPath(l, kM, false)}" fill="none" stroke="${c}" stroke-width="${w}"/>`
 let ds = curbs.map(l => dl(l, '#f0f')).join('') + eline.map(l => dl(l, '#fff', .7)).join('') + marks.dash.map(l => dl(l, '#ff0')).join('') + marks.center.map(l => dl(l, '#fa0', 1.5)).join('') + marks.cw.map(c => dl([[c.c[0] + c.t[1] * c.w / 2, c.c[1] - c.t[0] * c.w / 2], [c.c[0] - c.t[1] * c.w / 2, c.c[1] + c.t[0] * c.w / 2]], c.sig ? '#0ff' : '#08f', c.d * kM)).join('') + marks.stop.map(s => dl([s.a, s.b], '#f00', 2)).join('') + trees.map(t => `<circle cx="${(t[0] + HALF) * kM}" cy="${(t[1] + HALF) * kM}" r="${t[3] * 5}" fill="${['#0a0', '#cc0', '#6c0', '#f8c'][t[2]]}" fill-opacity=".6"/>`).join('') + bridges.map(b => dl(b.pts, '#00f', 3)).join('') + props.lamp.map(p => `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="2" fill="#f00"/>`).join('') + props.pole.flat().map(p => `<circle cx="${(p[0] + HALF) * kM}" cy="${(p[1] + HALF) * kM}" r="2" fill="#a0f"/>`).join('')
 await sharp(dbg, { raw: { width: M, height: M, channels: 3 } }).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${M}" height="${M}">${ds}</svg>`) }]).png().toFile(R + '/../ref/dbg.png')
-await sharp(R + '/../ref/dbg.png').extract({ left: 1500, top: 1750, width: 1000, height: 760 }).resize(1600).toFile(R + '/../ref/dbg2.png'); await sharp(R + '/../ref/dbg.png').resize(1500).toFile(R + '/../ref/dbg1.png')
+await sharp(R + '/../ref/dbg.png').extract({ left: 1100, top: 2700, width: 1000, height: 1000 }).resize(1600).toFile(R + '/../ref/dbg2.png'); await sharp(R + '/../ref/dbg.png').resize(1500).toFile(R + '/../ref/dbg1.png')

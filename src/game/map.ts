@@ -11,7 +11,7 @@ export async function drawCityMap(w: World): Promise<HTMLCanvasElement> {
   const line = (p: ArrayLike<number>) => { g.beginPath(); for (let i = 0; i < p.length; i += 2) i ? g.lineTo(X(p[i]), X(p[i + 1])) : g.moveTo(X(p[0]), X(p[1])); g.stroke() }; g.lineCap = g.lineJoin = 'round'
   for (const b of J.buildings) for (const p of b.p) { const l = p.l[0]; g.beginPath(); for (let i = 0; i < l.length; i += 4) i ? g.lineTo(X(l[i] / 100), X(l[i + 1] / 100)) : g.moveTo(X(l[0] / 100), X(l[1] / 100)); g.closePath(); const h = clamp((p.t - p.g) / 50); g.fillStyle = `rgb(${62 + h * 26},${66 + h * 26},${72 + h * 28})`; g.fill() }
   for (const pass of [0, 1]) for (const e of J.edges) { if (e.h === 'foot') { if (pass) { g.strokeStyle = 'rgba(190,186,170,.35)'; g.lineWidth = 1.4; g.setLineDash([3, 3]); line(e.p); g.setLineDash([]) } continue } const W = e.h === 'ped' || e.cv ? Math.min(12, Math.max(4, e.l + e.r)) : Math.max(3.2, e.cl + e.cr); g.lineWidth = W * K + (pass ? 0 : 2); g.strokeStyle = !pass ? '#1d2023' : e.cv ? '#a5794a' : e.h === 'ped' ? '#7d7466' : e.d ? '#e6dfcc' : W > 9 ? '#cfccc2' : e.h === 'service' ? '#7d8084' : '#a9abab'; line(e.p) }
-  g.strokeStyle = '#c0392b'; g.lineWidth = 1.6; line(J.tram.e); line(J.tram.w); return c
+  g.strokeStyle = '#c0392b'; g.lineWidth = 1.6; for (const l of [J.tram.e, J.tram.w, ...J.tram.spur]) line(l); return c
 }
 export class MiniMap {
   readonly el: HTMLCanvasElement; private g: CanvasRenderingContext2D; private W = 250; private H = 164; private dpr = Math.min(2, devicePixelRatio)

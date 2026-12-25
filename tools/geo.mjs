@@ -1,6 +1,6 @@
 // Shared geo helpers. World space = web-mercator z17 pixels, re-centred and scaled to metres.
 // +X east, +Z south, +Y up. One DEM pixel is S metres.
-export const TX0 = 113122, TX1 = 113128, TY0 = 52877, TY1 = 52883
+export const TX0 = 113121, TX1 = 113129, TY0 = 52876, TY1 = 52884
 export const N = (TX1 - TX0) * 256
 export const Z17 = 131072
 export const LAT0 = 32.8043

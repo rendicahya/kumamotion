@@ -43,10 +43,15 @@ export class Geo {
 }
 export const cross = (a: ArrayLike<number>, b: ArrayLike<number>): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 export const norm = (a: ArrayLike<number>): [number, number, number] => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
-let solid: THREE.MeshStandardMaterial | null = null
+let solid: THREE.MeshStandardMaterial | null = null, decal: THREE.MeshStandardMaterial | null = null
 /** Vertex colours are authored in sRGB and linearised in the shader. */
 export function solidMaterial(g: GroundTextures): THREE.MeshStandardMaterial {
-  return solid ??= stdMat({ vertexColors: true, roughness: 1 }, {
+  return solid ??= make(g)
+}
+/** Same look, pulled towards the camera: lawns, paths and paving laid over the terrain. */
+export function decalMaterial(g: GroundTextures): THREE.MeshStandardMaterial { return decal ??= make(g, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }) }
+function make(g: GroundTextures, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  return stdMat({ vertexColors: true, roughness: 1, ...extra }, {
     key: 'solid', uniforms: { mA: { value: g.matA }, mN: { value: g.matN }, tO: { value: g.ortho } },
     vPars: 'attribute float aL; varying float vL; varying vec2 vU;', vBegin: 'vL=aL; vU=uv;',
     fPars: 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;',

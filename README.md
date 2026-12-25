@@ -1,15 +1,15 @@
 # KUMAMOTION · 熊本
 
-An open-world game in the browser, set in the real centre of Kumamoto, Japan: 1.5 × 1.5 km around Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, and Kumamoto Castle. No server, no install.
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: 2 × 2 km around Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park. No server, no install.
 
-**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 20 MB to load)
+**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 25 MB to load)
 
 ![Kumamoto Castle](docs/castle.jpg)
 ![Shimotōri arcade](docs/shimotori.jpg)
 
 ## What is in it
 
-- **The actual city.** 3,699 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions.
+- **The actual city.** About 7,600 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions.
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
 - **Things to do.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 12-stop stamp rally of landmarks; a police system without guns.
 - Indonesian and English interface. Keyboard and mouse, or a gamepad.

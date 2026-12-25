@@ -12,10 +12,10 @@ import type { Building, Prism, World } from './data'
 import type { LampSpot } from './lightmap'
 const CH = 128
 const order: string[] = Array.isArray(facades) ? facades as unknown as string[] : (facades as { order: string[] }).order
-const F = (n: string) => Math.max(0, order.indexOf(n))
+export const F = (n: string) => Math.max(0, order.indexOf(n))
 export type Rect = [number, number, number, number]
 export const SIGN = signs as unknown as { w: number; h: number; shops: number; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; name: Record<string, Rect> }
-class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
+export class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; a: number[] = []; m: number[] = []; i: number[] = []
   quad(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, uv: Rect, c: RGB, a: [number, number, number, number], m: [number, number]) {
     const o = this.p.length / 3; this.p.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az)
@@ -113,7 +113,7 @@ export const LANDMARK = /熊本城|天守|櫓|本丸御殿|長塀|監物/
 export async function buildCity(w: World, col: Collider, m: CityMaterials, skip: (name: string, x: number, z: number, b: Building) => boolean, yieldUi: (f: number) => Promise<void>): Promise<CityOut> {
   const chunks = new Map<string, { f: Quads; s: Quads; g: Geo; r: Geo; k: SignGeo }>(), lamps: LampSpot[] = [], entrances: CityOut['entrances'] = []
   const chunk = (x: number, z: number) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { f: new Quads(), s: new Quads(), g: new Geo(), r: new Geo(), k: new SignGeo() }); return c }
-  const RN = 1024, roof = new Float32Array(RN * RN).fill(-999), rk = RN / (2 * w.half)
+  const RN = 1408, roof = new Float32Array(RN * RN).fill(-999), rk = RN / (2 * w.half)
   const raster = (l: number[], t: number) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < l.length; i += 4) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]) } for (let j = Math.max(0, Math.floor((z0 + w.half) * rk)); j <= Math.min(RN - 1, (z1 + w.half) * rk); j++) for (let i = Math.max(0, Math.floor((x0 + w.half) * rk)); i <= Math.min(RN - 1, (x1 + w.half) * rk); i++) if (pointInPoly((i + .5) / rk - w.half, (j + .5) / rk - w.half, l, 4)) { const k = j * RN + i; if (t > roof[k]) roof[k] = t } }
   const B = w.j.buildings; let t0 = performance.now()
   for (let bi = 0; bi < B.length; bi++) {
