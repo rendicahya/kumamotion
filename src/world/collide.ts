@@ -29,6 +29,8 @@ export class Collider {
     }
     return { nx, nz, hit }
   }
+  /** True when a capsule of radius r fits at this spot. */
+  free(x: number, z: number, r: number, y: number, h: number): boolean { for (const s of this.near(x, z, r, y, h)) if (segDist(x, z, s.ax, s.az, s.bx, s.bz).d < r) return false; for (const c of this.nearPosts(x, z, r + 1.5, y, h)) if (Math.hypot(x - c.x, z - c.z) < r + c.r) return false; return true }
   /** First wall hit along a ray (fraction 0..1), respecting wall heights. */
   ray(ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; seg: Seg } | null {
     const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / (C * .5))), seen = new Set<number>(); let best = 2, bs: Seg | null = null
