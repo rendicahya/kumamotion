@@ -1,0 +1,69 @@
+// Road graph with lanes (left-hand traffic), turn curves, A* routing, and the pavement graph for pedestrians.
+import { Path, clamp, rng } from '../core/mathx'
+import type { Collider } from '../world/collide'
+import type { World } from '../world/data'
+const CLASS: Record<string, number> = { trunk: 6, primary: 5, secondary: 4, tertiary: 3, trunk_link: 4, tertiary_link: 3, unclassified: 2, residential: 1, service: 0 }
+/** Directed road edge. id = edge*2 + (reverse?1:0). */
+export interface Dir { id: number; e: number; rev: boolean; from: number; to: number; lanes: Path[]; len: number; cls: number; name: string; sig: { it: number; ph: number; back: number } | null; stop: boolean; vmax: number; tin: number[]; tout: number[]; major: boolean; w: number; main: boolean }
+export interface Leg { path: Path; dir: Dir | null; lane: number; turn: number; stopAt: number }
+export class RoadNet {
+  readonly dirs: (Dir | null)[] = []; readonly out: number[][]; readonly clr: number[]; private turns = new Map<string, Leg>()
+  constructor(readonly w: World, phaseOf: number[]) {
+    const J = w.j, E = J.edges, ok = (i: number) => E[i].h in CLASS && !E[i].cv; this.out = J.nodes.map(() => []); this.clr = J.nodes.map(() => 2.2)
+    const inc: number[][] = J.nodes.map(() => []); E.forEach((e, i) => { if (ok(i)) { inc[e.a].push(i); inc[e.b].push(i) } }); inc.forEach((l, n) => { if (l.length < 3) { this.clr[n] = l.length === 2 ? 1.2 : .1; return } for (const i of l) this.clr[n] = Math.max(this.clr[n], Math.min(11, Math.max(E[i].cl, E[i].cr) + 1.2)) })
+    E.forEach((e, i) => { for (const rev of [false, true]) { if (!ok(i) || (rev && e.o === 1)) { this.dirs.push(null); continue }
+      const P = w.paths[i], from = rev ? e.b : e.a, to = rev ? e.a : e.b, tw = e.cl + e.cr, n = e.o ? Math.max(1, e.nl) : Math.max(1, Math.round(e.nl / 2)), half = e.o ? tw : tw / 2, left = rev ? e.cr : e.cl, t0 = Math.min(P.length * .42, this.clr[from]), t1 = Math.min(P.length * .42, this.clr[to]), lanes: Path[] = []
+      for (let k = 0; k < n; k++) { let off = left - (k + .5) * half / n; if (!e.o && tw < 5.6) off = Math.max(.15, left - half + half * .42); const pts: number[] = [], m = Math.max(1, Math.round((P.length - t0 - t1) / 3)); for (let j = 0; j <= m; j++) { const s = t0 + (P.length - t0 - t1) * j / m, o = P.smoothAt(rev ? P.length - s : s, 1.5), tx = rev ? -o[2] : o[2], tz = rev ? -o[3] : o[3]; pts.push(o[0] + tz * off, o[1] - tx * off) } lanes.push(new Path(pts)) }
+      const si = J.signals.findIndex(s => s.e === i && s.end === (rev ? 0 : 1)), S = si >= 0 ? J.signals[si] : null, a = lanes[0].at(0), b = lanes[0].at(1e9), cls = CLASS[e.h], d: Dir = { id: this.dirs.length, e: i, rev, from, to, lanes, len: lanes[0].length, cls, name: w.str(e.n), sig: S ? { it: S.it, ph: phaseOf[si], back: Math.max(.5, S.d - t1) } : null, stop: false, vmax: e.d ? 13.9 : cls >= 3 ? 11.5 : tw > 7 ? 9.5 : 6.2, tin: [a[2], a[3]], tout: [b[2], b[3]], major: !!e.d, w: tw, main: false }
+      if (d.len < 1) { this.dirs.push(null); continue } this.dirs.push(d); this.out[from].push(d.id) } })
+    this.connect()
+    for (const d of this.dirs) if (d && !d.sig) d.stop = this.out[d.to].some(o => { const q = this.dirs[o]!; return q.e !== d.e && (q.cls > d.cls + 1 || (q.major && !d.major)) && Math.abs(q.tin[0] * d.tout[1] - q.tin[1] * d.tout[0]) > .4 })
+  }
+  /** Flag the largest strongly connected set: every goal and mission spot lives on it, so a route always exists. */
+  private connect() { const seen = new Uint8Array(this.dirs.length), rin: number[][] = this.w.j.nodes.map(() => []); for (const d of this.dirs) if (d) rin[d.to].push(d.id); let best: number[] = []; for (const d of this.dirs) { if (!d || seen[d.id]) continue; const flood = (f: (q: Dir) => number[]) => { const s = new Set([d.id]), st = [d.id]; while (st.length) for (const o of f(this.dirs[st.pop()!]!)) if (!s.has(o)) { s.add(o); st.push(o) } return s }, turn = (p: Dir, q: Dir) => p.e !== q.e || this.out[p.to].length === 1, F = flood(q => this.out[q.to].filter(o => turn(q, this.dirs[o]!))), B = flood(q => rin[q.from].filter(o => turn(this.dirs[o]!, q))), c = [...F].filter(i => B.has(i)); for (const i of c) seen[i] = 1; seen[d.id] = 1; if (c.length > best.length) best = c } for (const i of best) this.dirs[i]!.main = true }
+  next(d: Dir): number[] { return this.out[d.to].filter(o => { const q = this.dirs[o]!; return !(q.e === d.e && this.out[d.to].length > 1) && !(q.tin[0] * d.tout[0] + q.tin[1] * d.tout[1] < -.8) }) }
+  lane(d: Dir, k: number): Leg { return { path: d.lanes[clamp(k, 0, d.lanes.length - 1)], dir: d, lane: clamp(k, 0, d.lanes.length - 1), turn: 0, stopAt: d.sig ? Math.max(1, d.len - d.sig.back) : d.stop ? d.len - .6 : -1 } }
+  /** Smooth connector between two lanes. */
+  turn(a: Dir, la: number, b: Dir, lb: number): Leg {
+    const k = `${a.id}:${la}:${b.id}:${lb}`; let t = this.turns.get(k); if (t) return t
+    const p = a.lanes[la].at(1e9), q = b.lanes[lb].at(0), D = Math.hypot(q[0] - p[0], q[1] - p[1]), c = D * .42, n = Math.max(2, Math.ceil(D / 1.1)), pts: number[] = [], x = [p[0], p[0] + p[2] * c, q[0] - q[2] * c, q[0]], z = [p[1], p[1] + p[3] * c, q[1] - q[3] * c, q[1]]
+    for (let i = 0; i <= n; i++) { const u = i / n, v = 1 - u, f = (g: number[]) => v * v * v * g[0] + 3 * v * v * u * g[1] + 3 * v * u * u * g[2] + u * u * u * g[3]; pts.push(f(x), f(z)) }
+    const cr = p[3] * q[2] - p[2] * q[3], dt = p[2] * q[2] + p[3] * q[3]; t = { path: new Path(pts), dir: null, lane: lb, turn: dt > .8 ? 0 : cr > 0 ? 1 : -1, stopAt: -1 }; this.turns.set(k, t); return t // +1 left, −1 right
+  }
+  nearestDir(x: number, z: number, hx = 0, hz = 0, main = false): { d: Dir; s: number; dist: number; lane: number } | null {
+    let best = 1e9, r: { d: Dir; s: number; dist: number; lane: number } | null = null
+    for (const d of this.dirs) { if (!d || (main && !d.main)) continue; const m = d.lanes[0].at(d.len / 2); if (Math.hypot(m[0] - x, m[1] - z) > d.len / 2 + (main ? 400 : 60)) continue; d.lanes.forEach((l, k) => { const q = l.nearest(x, z); let c = q.d; if (hx || hz) { const o = l.at(q.s), dt = o[2] * hx + o[3] * hz; if (dt < 0) c += (main ? 18 : 4) - dt * 4 } if (c < best) { best = c; r = { d, s: q.s, dist: q.d, lane: k } } }) }
+    return r
+  }
+  /** A* over directed edges → list of dir ids from a to the edge nearest the goal. */
+  route(x0: number, z0: number, x1: number, z1: number, hx = 0, hz = 0, main = false): { ids: number[]; pts: number[] } | null {
+    const a = this.nearestDir(x0, z0, hx, hz, main), g = this.nearestDir(x1, z1, 0, 0, true); if (!a || !g) return null
+    const N = this.w.j.nodes, goal = new Set([g.d.id]); { const o = this.dirs[g.d.id ^ 1]; if (o) goal.add(o.id) }
+    const G = new Map<number, number>([[a.d.id, 0]]), from = new Map<number, number>(), open: [number, number][] = [[0, a.d.id]], done = new Set<number>()
+    if (!(goal.has(a.d.id) && (a.d.id !== g.d.id || g.s >= a.s - 5))) while (open.length) { let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i; const [, c] = open.splice(bi, 1)[0]; if (done.has(c)) continue; done.add(c); const d = this.dirs[c]!; if (goal.has(c) && c !== a.d.id) { goal.clear(); goal.add(c); break }
+      for (const o of this.out[d.to]) { const q = this.dirs[o]!; if (q.e === d.e && this.out[d.to].length > 1) continue; const turn = 1 - (q.tin[0] * d.tout[0] + q.tin[1] * d.tout[1]), c2 = G.get(c)! + q.len * (q.cls >= 3 ? 1 : 1.35) + this.clr[d.to] + turn * 6; if (c2 < (G.get(o) ?? 1e9)) { G.set(o, c2); from.set(o, c); const n = N[q.to]; open.push([c2 + Math.hypot(n[0] - x1, n[1] - z1), o]) } } }
+    const end = [...goal].find(i => done.has(i) || i === a.d.id); if (end === undefined) return main ? null : this.route(x0, z0, x1, z1, hx, hz, true); const ids = [end]; while (from.has(ids[0]) && ids[0] !== a.d.id) ids.unshift(from.get(ids[0])!)
+    const pts: number[] = [x0, z0]; ids.forEach((id, k) => { const p = this.dirs[id]!.lanes[0], s0 = k === 0 ? a.s : 0, l = k === ids.length - 1 ? p.nearest(x1, z1).s : p.length; for (let s = s0; s < l; s += 6) { const o = p.at(s); pts.push(o[0], o[1]) } const o = p.at(l); pts.push(o[0], o[1]) }); return { ids, pts }
+  }
+}
+export interface Walk { id: number; path: Path; half: number; node: [number, number]; kind: number; w: number } // node: graph node at start / end
+export interface WalkLink { to: number; rev: boolean; cross: { it: number; ph: number } | null; road: boolean; len: number }
+/** Pavements, arcades and footpaths. Links between path ends are validated against walls lazily. */
+export class WalkNet {
+  readonly walks: Walk[] = []; private at: [number, number][][]; private links = new Map<number, WalkLink[]>(); readonly cells = new Map<number, [number, number][]>() // cell → [walk, s]
+  constructor(readonly w: World, private col: Collider, private phaseOf: number[]) {
+    const J = w.j, R = rng(12); this.at = J.nodes.map(() => []); const wid = J.nodes.map(() => 1); J.edges.forEach(e => { if (e.h in CLASS && !e.cv) for (const n of [e.a, e.b]) wid[n] = Math.max(wid[n], Math.max(e.cl, e.cr) + e.sw * .5) })
+    J.edges.forEach((e, i) => { const P = w.paths[i], drv = e.h in CLASS && !e.cv; if (e.br && !drv && P.length < 4) return; if (e.h === 'service' || e.h === 'foot' && P.length < 5) return
+      const offs: [number, number][] = drv ? (e.sw > 1 ? [[e.cl + e.sw * .52, e.sw * .3], [-(e.cr + e.sw * .52), e.sw * .3]] : [[Math.max(.8, e.cl - .75), .25], [-Math.max(.8, e.cr - .75), .25]]) : e.cv || e.h === 'ped' ? [[Math.min(e.l, 6) * .42, Math.min(e.l, 6) * .3], [-Math.min(e.r, 6) * .42, Math.min(e.r, 6) * .3]] : [[0, .5]]; if (e.d) offs.pop()
+      for (const [o, h] of offs) { const t0 = Math.min(P.length * .4, drv ? wid[e.a] : 1), t1 = Math.min(P.length * .4, drv ? wid[e.b] : 1), m = Math.max(1, Math.round((P.length - t0 - t1) / 4)), pts: number[] = []; let bad = 0; for (let k = 0; k <= m; k++) { const q = P.smoothAt(t0 + (P.length - t0 - t1) * k / m, 2), x = q[0] + q[3] * o, z = q[1] - q[2] * o; pts.push(x, z); if (Math.abs(x) > w.half - 6 || Math.abs(z) > w.half - 6) bad++; if (k && col.ray(pts[pts.length - 4], w.groundAt(pts[pts.length - 4], pts[pts.length - 3]) + 1, pts[pts.length - 3], x, w.groundAt(x, z) + 1, z)) bad++ } if (bad) continue; const id = this.walks.push({ id: this.walks.length, path: new Path(pts), half: h, node: [e.a, e.b], kind: e.cv ? 3 : e.h === 'ped' ? 2 : drv ? 1 : 0, w: e.cv ? 6 : e.h === 'ped' ? 3 : e.sw > 2.5 ? 2.2 : drv ? .7 : .5 }) - 1; this.at[e.a].push([id, 0]); this.at[e.b].push([id, 1])
+        const p = this.walks[id].path; for (let s = R() * 6; s < p.length; s += 6) { const q = p.at(s), k = this.ck(q[0], q[1]); const c = this.cells.get(k); if (c) c.push([id, s]); else this.cells.set(k, [[id, s]]) } } })
+  }
+  private ck(x: number, z: number) { return Math.floor((x + 1024) / 32) * 64 + Math.floor((z + 1024) / 32) }
+  sample(x: number, z: number, r0: number, r1: number, R: () => number): [number, number] | null { for (let t = 0; t < 14; t++) { const a = R() * 6.283, d = r0 + Math.sqrt(R()) * (r1 - r0), c = this.cells.get(this.ck(x + Math.cos(a) * d, z + Math.sin(a) * d)); if (!c) continue; const q = c[(R() * c.length) | 0], w = this.walks[q[0]]; if (R() * 6 < w.w) return q } return null }
+  linksAt(id: number, end: 0 | 1): WalkLink[] {
+    const k = id * 2 + end, c = this.links.get(k); if (c) return c; const w = this.walks[id], n = w.node[end], p = w.path.at(end ? 1e9 : 0), out: WalkLink[] = []
+    for (const [o, e] of this.at[n]) { if (o === id) continue; const q = this.walks[o].path.at(e ? 1e9 : 0), L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L > 38) continue; const y = this.w.groundAt(p[0], p[1]) + .9, y2 = this.w.groundAt(q[0], q[1]) + .9; if (Math.abs(y2 - y) > 3 || this.col.ray(p[0], y, p[1], q[0], y2, q[1])) continue; let road = 0; const m = Math.ceil(L / .8); for (let i = 1; i < m; i++) if (this.w.carriage(p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m) > .5) road++
+      let cross: WalkLink['cross'] = null; if (road > 3) { const mx = (p[0] + q[0]) / 2, mz = (p[1] + q[1]) / 2, dx = (q[0] - p[0]) / L, dz = (q[1] - p[1]) / L; let b = 1e9; this.w.j.signals.forEach((s, i) => { const Q = this.w.j.inter[s.it], D = Math.hypot(Q.c[0] - mx, Q.c[1] - mz); if (D < Q.r + 14 && Math.abs(s.t[0] * dx + s.t[1] * dz) < .6 && D < b) { b = D; cross = { it: s.it, ph: this.phaseOf[i] } } }) } out.push({ to: o, rev: e === 1, cross, road: road > 3, len: L }) }
+    this.links.set(k, out); return out
+  }
+}

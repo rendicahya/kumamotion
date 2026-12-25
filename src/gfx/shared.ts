@@ -1,0 +1,64 @@
+// Uniforms and shader plumbing shared by every world material: cascaded shadows, lamp-light map, sky visibility, wetness and aerial fog.
+import * as THREE from 'three'
+import type { CSM } from 'three/addons/csm/CSM.js'
+const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
+export const U = {
+  uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 },
+  uLamp: { value: black as THREE.Texture }, uHgt: { value: black as THREE.Texture }, uHalf: { value: 771 },
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
+  uFogCol: { value: new THREE.Color(.6, .7, .8) }, uFogSun: { value: new THREE.Color(1, .9, .7) }, uFogD: { value: .00022 }, uSkyAmb: { value: new THREE.Color(.5, .6, .7) },
+  uHL: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHD: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) },
+  uWind: { value: new THREE.Vector2(1, .4) },
+}
+export const NOISE = /* glsl */`
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+float fbm2(vec2 p){return vn(p)*.55+vn(p*2.13+7.1)*.29+vn(p*4.37+3.7)*.16;}
+`
+let csm: CSM | null = null
+export const setCSM = (c: CSM | null) => { csm = c }
+export interface PatchOpts {
+  key: string; uniforms?: Record<string, THREE.IUniform>
+  vPars?: string; vNormal?: string; vBegin?: string; vEnd?: string
+  fPars?: string; color?: string; rough?: string; normal?: string; emissive?: string; ao?: string; end?: string
+  /** 0 disables rain response */ wet?: number; /** multiplies lamp light */ lamp?: number; fog?: boolean
+}
+const FPARS = /* glsl */`
+varying vec3 vWP; varying vec3 vWN;
+uniform float uTime,uNight,uWet,uRain,uHalf,uFogD; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb;
+${NOISE}
+uniform vec4 uHL[5],uHD[5]; float wetF;
+vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<5;i++){ if(uHL[i].w<.01) continue; vec3 d=p-uHL[i].xyz; float L=length(d); if(L>48.) continue; d/=max(L,.01); float c=dot(d,uHD[i].xyz); float k=smoothstep(.86,.985,c)*smoothstep(48.,8.,L)*uHL[i].w/(1.+L*L*.012); s+=k*(.35+.65*max(dot(n,-d),0.)); } return s*vec3(1.,.94,.8); }
+vec3 aerial(vec3 col,vec3 wp){ vec3 d=wp-cameraPosition; float L=length(d); vec3 v=d/max(L,.001);
+ float hf=exp(-max(min(wp.y,cameraPosition.y)-20.,0.)*.0016); float f=1.-exp(-pow(L*uFogD*hf,1.15));
+ float s=max(dot(v,uSunDir),0.); vec3 fc=mix(uFogCol,uFogSun,pow(s,6.)*.75*(1.-smoothstep(.0,.35,v.y))); return mix(col,fc,clamp(f,0.,1.)); }
+`
+export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts): T {
+  csm?.setupMaterial(m)
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r)
+    Object.assign(s.uniforms, U, o.uniforms ?? {})
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uTime,uNight; uniform vec2 uWind;\n${o.vPars ?? ''}`)
+      .replace('#include <defaultnormal_vertex>', `${o.vNormal ?? ''}\n#include <defaultnormal_vertex>\n{ vec3 on=objectNormal;\n#ifdef USE_INSTANCING\n on=mat3(instanceMatrix)*on;\n#endif\n vWN=normalize(mat3(modelMatrix)*on); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vBegin ?? ''}`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\n{ vec4 w4=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n w4=instanceMatrix*w4;\n#endif\n vWP=(modelMatrix*w4).xyz; }\n${o.vEnd ?? ''}`)
+    const wet = o.wet ?? 1
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FPARS}\n${o.fPars ?? ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 envS=texture2D(uLamp,(vWP.xz+uHalf)/(2.*uHalf)); float hAG=vWP.y-texture2D(uHgt,(vWP.xz+uHalf)/(2.*uHalf)).r;\n${o.color ?? ''}`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough ?? ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n wetF=0.;\n${o.normal ?? ''}
+ ${wet ? `{ float wt=uWet*${wet.toFixed(2)}*smoothstep(-.1,.75,vWN.y)*smoothstep(.02,.2,envS.a); float pd=smoothstep(.35,.62,fbm2(vWP.xz*.35)); wetF=wt*smoothstep(.5,.95,vWN.y); diffuseColor.rgb*=1.-.45*wt; roughnessFactor=mix(roughnessFactor,mix(.38,.07,pd),wetF); }` : ''}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ { float fall=exp(-max(hAG-3.5,0.)*.27)*smoothstep(-6.,-1.,hAG); totalEmissiveRadiance+=diffuseColor.rgb*envS.rgb*uNight*.62*fall*${(o.lamp ?? 1).toFixed(2)}*(.72+.28*vWN.y); if(uNight>.02){ totalEmissiveRadiance+=diffuseColor.rgb*beams(vWP,vWN)*uNight;
+ if(wetF>.01){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42+uHalf)/(2.*uHalf)).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
+      .replace('#include <fog_fragment>', `${o.end ?? ''}\n${o.fog === false ? '' : 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);'}\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,60.);`)
+  }
+  const k = 'p:' + o.key + (csm ? csm.cascades : 0); m.customProgramCacheKey = () => k
+  return m
+}
+/** Fog + uniforms for unlit additive helpers that still need matching depth fade. */
+export const stdMat = (o: THREE.MeshStandardMaterialParameters & { envMapIntensity?: number }, p: PatchOpts) => patch(new THREE.MeshStandardMaterial(o), p)

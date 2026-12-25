@@ -1,0 +1,83 @@
+// GPU-instanced skinned characters: every avatar × clip frame is baked into one bone-matrix texture, so player, pedestrians and police share one path.
+import * as THREE from 'three'
+import { fetchBin, loadArray } from '../core/assets'
+import type { QualityProfile } from '../core/settings'
+import { stdMat } from './shared'
+type Ref = [number, number]
+interface Head { bones: number; par: number[]; refH: number; layers: number; cols: number; clips: { name: string; n: number; fps: number; speed: number; loop: boolean; q: Ref; r: Ref }[]; avatars: { name: string; h: number; nv: number; rest: Ref; p: Ref; n: Ref; u: Ref; l: Ref; bi: Ref; bw: Ref; i: Ref[] }[] }
+export interface Clip { id: number; name: string; n: number; fps: number; speed: number; loop: boolean; start: number; dur: number }
+export const HAND_R = 13, HAND_L = 9
+const COLS = 4
+/** Playback state with a crossfade between two clips. */
+export class Anim {
+  t = 0; pt = 0; k = 1; fade = .18; rate = 1; prev: Clip
+  constructor(public clip: Clip) { this.prev = clip; this.t = Math.random() * clip.dur }
+  play(c: Clip, fade = .18, restart = false) { if (c === this.clip && !restart) return; this.prev = this.clip; this.pt = this.t; this.clip = c; this.k = fade > 0 ? 0 : 1; this.fade = fade; this.t = c.loop && this.prev.loop && this.prev.speed > 0 && c.speed > 0 ? this.pt / this.prev.dur * c.dur : 0 }
+  update(dt: number) { this.t += dt * this.rate; this.pt += dt; if (this.k < 1) this.k = Math.min(1, this.k + dt / this.fade) }
+  get done() { return !this.clip.loop && this.t >= this.clip.dur - .02 }
+}
+const frame = (c: Clip, t: number, o: Float32Array, i: number) => { let f = t * c.fps; if (c.loop) { f %= c.n; if (f < 0) f += c.n } else f = Math.min(Math.max(f, 0), c.n - 1); const a = Math.floor(f), b = c.loop ? (a + 1) % c.n : Math.min(a + 1, c.n - 1); o[i] = c.start + a; o[i + 1] = c.start + b; o[i + 2] = f - a }
+interface Batch { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; pos: Float32Array; quat: Float32Array; fa: Float32Array; fb: Float32Array; tint: Float32Array; n: number; cap: number; attrs: THREE.InstancedBufferAttribute[] }
+const VPARS = /* glsl */`
+attribute vec4 iPos,iQuat,iFA,iTint; attribute vec3 iFB; attribute vec4 aBi,aBw; uniform highp sampler2D tBone; uniform float uRows,uAv;
+mat4 bm(float b,float f){ float av=mod(uAv,4.),row=floor(uAv/4.)*uRows+f; int x=int(av)*NB3+int(b)*3,y=int(row); vec4 a=texelFetch(tBone,ivec2(x,y),0),c=texelFetch(tBone,ivec2(x+1,y),0),d=texelFetch(tBone,ivec2(x+2,y),0); return mat4(a.x,c.x,d.x,0.,a.y,c.y,d.y,0.,a.z,c.z,d.z,0.,a.w,c.w,d.w,1.); }
+mat4 skinF(vec3 f){ mat4 m=mat4(0.); for(int i=0;i<4;i++){ float w=aBw[i]; if(w<.004) continue; mat4 a=bm(aBi[i],f.x); if(f.z>.01) a=a*(1.-f.z)+bm(aBi[i],f.y)*f.z; m+=a*w; } return m; }
+vec3 qrot(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }`
+export class Crowd {
+  readonly group = new THREE.Group(); readonly clips: Record<string, Clip> = {}; readonly names: string[]; readonly heights: number[]
+  private b: Batch[][] = []; private umb: Batch[] = []; private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private cam = new THREE.Vector3(); private sp = new THREE.Sphere(new THREE.Vector3(), 2.5)
+  private rest: THREE.Matrix4[][] = []; private rot: Int16Array[] = []; private root: Float32Array[] = []; private hd: Head; private off: THREE.Vector3[][] = []
+  constructor(buf: ArrayBuffer, tex: THREE.Texture, private q: QualityProfile) {
+    const hl = new DataView(buf).getUint32(0, true), H = this.hd = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as Head, base = 4 + hl, NB = H.bones; this.names = H.avatars.map(a => a.name); this.heights = H.avatars.map(a => a.h); this.group.name = 'crowd'
+    let F = 0; H.clips.forEach((c, id) => { this.clips[c.name] = { id, name: c.name, n: c.n, fps: c.fps, speed: c.speed, loop: c.loop, start: F, dur: c.n / c.fps }; F += c.n; this.rot.push(new Int16Array(buf, base + c.q[0], c.q[1])); this.root.push(new Float32Array(buf, base + c.r[0], c.r[1])) })
+    // --- bake bone matrices (3×4, half float)
+    const W = NB * 3 * COLS, rows = F * Math.ceil(H.avatars.length / COLS), data = new Uint16Array(W * rows * 4), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), hf = THREE.DataUtils.toHalfFloat, wq = new Float64Array(NB * 4), wp = new Float64Array(NB * 3)
+    H.avatars.forEach((a, ai) => {
+      const R = new Float32Array(buf, base + a.rest[0], a.rest[1]), rm = Array.from({ length: NB }, (_, i) => new THREE.Matrix4().compose(new THREE.Vector3(R[i * 7 + 4], R[i * 7 + 5], R[i * 7 + 6]), new THREE.Quaternion(R[i * 7], R[i * 7 + 1], R[i * 7 + 2], R[i * 7 + 3]), one)), inv = rm.map(m => m.clone().invert()); this.rest.push(rm)
+      const off = rm.map((m, i) => i ? new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(inv[H.par[i]]) : new THREE.Vector3()), sc = R[5] / H.refH, x0 = (ai % COLS) * NB * 3, y0 = Math.floor(ai / COLS) * F; this.off.push(off)
+      H.clips.forEach((c, ci) => { const q = this.rot[ci], r = this.root[ci], st = this.clips[c.name].start
+        for (let f = 0; f < c.n; f++) for (let i = 0; i < NB; i++) { this.fk(q, r, f, i, off, sc, wq, wp); const x = wq[i * 4], y = wq[i * 4 + 1], z = wq[i * 4 + 2], w = wq[i * 4 + 3], e = inv[i].elements, m = M.elements
+          const r00 = 1 - 2 * (y * y + z * z), r01 = 2 * (x * y - z * w), r02 = 2 * (x * z + y * w), r10 = 2 * (x * y + z * w), r11 = 1 - 2 * (x * x + z * z), r12 = 2 * (y * z - x * w), r20 = 2 * (x * z - y * w), r21 = 2 * (y * z + x * w), r22 = 1 - 2 * (x * x + y * y)
+          for (let k = 0; k < 4; k++) { const a0 = e[k * 4], a1 = e[k * 4 + 1], a2 = e[k * 4 + 2], t = k === 3 ? 1 : 0; m[k * 4] = r00 * a0 + r01 * a1 + r02 * a2 + t * wp[i * 3]; m[k * 4 + 1] = r10 * a0 + r11 * a1 + r12 * a2 + t * wp[i * 3 + 1]; m[k * 4 + 2] = r20 * a0 + r21 * a1 + r22 * a2 + t * wp[i * 3 + 2] }
+          const o = ((y0 + st + f) * W + x0 + i * 3) * 4; for (let k = 0; k < 4; k++) { data[o + k] = hf(m[k * 4]); data[o + 4 + k] = hf(m[k * 4 + 1]); data[o + 8 + k] = hf(m[k * 4 + 2]) } } }) })
+    const bt = new THREE.DataTexture(data, W, rows, THREE.RGBAFormat, THREE.HalfFloatType); bt.needsUpdate = true
+    const defs = { NB3: String(NB * 3) }, uni = (av: number) => ({ tBone: { value: bt }, uRows: { value: F }, uAv: { value: av }, tAv: { value: tex } })
+    const sk = 'mat4 sm=skinF(iFA.xyz); if(iFA.w>.01) sm=sm*(1.-iFA.w)+skinF(iFB)*iFA.w;'
+    const mat = (av: number, umb = false) => { const m = stdMat({ roughness: .82, side: THREE.DoubleSide, envMapIntensity: .9 }, { key: umb ? 'umb' : 'avatar', wet: .35, uniforms: uni(av), vPars: VPARS + '\nattribute vec4 aLy; varying vec4 vTn; varying vec4 vLy;', vNormal: `${sk} objectNormal=qrot(iQuat,normalize(mat3(sm)*objectNormal));`, vBegin: 'transformed=qrot(iQuat,(sm*vec4(position,1.)).xyz*iPos.w)+iPos.xyz; vTn=iTint; vLy=vec4(uv,aLy.xy);',
+      fPars: 'varying vec4 vTn; varying vec4 vLy; uniform sampler2DArray tAv;',
+      color: umb ? 'diffuseColor.rgb=vTn.rgb; if(vLy.w>.5) diffuseColor.rgb=vec3(.05);' : /* glsl */`{ vec4 t=texture(tAv,vec3(vLy.xy,floor(vLy.z+.5))); if(vLy.w>1.5&&t.a<.38) discard; vec3 c=t.rgb; if(vLy.w<.5){ float sk=smoothstep(1.25,1.5,c.r/max(c.g,.002))*smoothstep(1.02,1.25,c.g/max(c.b,.002))*smoothstep(.10,.2,c.r)*smoothstep(4.5,3.,c.r/max(c.b,.002)); float an=vTn.x,cs=cos(an),sn=sin(an); vec3 kx=vec3(.57735); vec3 h=c*cs+cross(kx,c)*sn+kx*dot(kx,c)*(1.-cs); c=mix(max(h,0.)*vTn.y,c,sk); } diffuseColor.rgb=c*1.06; }`,
+      emissive: 'if(vTn.w>.5) totalEmissiveRadiance+=vec3(.35,.05,.03);' }); m.defines = { ...m.defines, ...defs }; return m }
+    const dep = (av: number) => { const m = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.defines = { ...defs }; m.onBeforeCompile = s => { Object.assign(s.uniforms, uni(av)); s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + VPARS).replace('#include <begin_vertex>', `${sk} vec3 transformed=qrot(iQuat,(sm*vec4(position,1.)).xyz*iPos.w)+iPos.xyz;`) }; m.customProgramCacheKey = () => 'avdep'; return m }
+    const batch = (g: THREE.BufferGeometry, cap: number, m: THREE.Material, d: THREE.Material | null): Batch => { const geo = new THREE.InstancedBufferGeometry(); geo.index = g.index; for (const k in g.attributes) geo.setAttribute(k, g.attributes[k]); const mk = (n: string, s: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(n, a); return a }; const attrs = [mk('iPos', 4), mk('iQuat', 4), mk('iFA', 4), mk('iFB', 3), mk('iTint', 4)]; geo.instanceCount = 0; const mesh = new THREE.Mesh(geo, m); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !!d; if (d) mesh.customDepthMaterial = d; mesh.visible = false; this.group.add(mesh); const f = attrs.map(a => a.array as Float32Array); return { mesh, geo, pos: f[0], quat: f[1], fa: f[2], fb: f[3], tint: f[4], n: 0, cap, attrs } }
+    const uq = this.clips.umb, ug = umbrella()
+    H.avatars.forEach((a, ai) => { const g = new THREE.BufferGeometry(), P = new Int16Array(buf, base + a.p[0], a.p[1]); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P, v => v / 1e4), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, base + a.n[0], a.n[1]), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buf, base + a.u[0], a.u[1]), 2, true)); g.setAttribute('aLy', new THREE.BufferAttribute(new Uint8Array(buf, base + a.l[0], a.l[1]), 4)); g.setAttribute('aBi', new THREE.BufferAttribute(new Uint8Array(buf, base + a.bi[0], a.bi[1]), 4)); g.setAttribute('aBw', new THREE.BufferAttribute(new Uint8Array(buf, base + a.bw[0], a.bw[1]), 4, true))
+      const nrm = g.getAttribute('normal'), n3 = new Int8Array(a.nv * 3); for (let i = 0; i < a.nv; i++) for (let k = 0; k < 3; k++) n3[i * 3 + k] = (nrm.array as Int8Array)[i * 4 + k]; g.setAttribute('normal', new THREE.BufferAttribute(n3, 3, true)); const m = mat(ai), d = dep(ai)
+      this.b.push(a.i.map((r, l) => { const gl = g.clone(); gl.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, base + r[0], r[1]), 1)); return batch(gl, [24, 64, 128][l], m, l < 2 ? d : null) }))
+      // umbrella: rigidly attached to the right hand, upright in the "umb" clip
+      const hq = new THREE.Quaternion(), hp = new THREE.Vector3(); this.boneWorld(ai, uq, 0, HAND_R, hp, hq); const T = this.rest[ai][HAND_R].clone().multiply(new THREE.Matrix4().compose(hp, hq, one).invert()).multiply(new THREE.Matrix4().makeTranslation(hp.x, hp.y - .05, hp.z)), gu = ug.clone().applyMatrix4(T), nv = gu.getAttribute('position').count, bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4); for (let i = 0; i < nv; i++) { bi[i * 4] = HAND_R; bw[i * 4] = 255 } gu.setAttribute('aBi', new THREE.BufferAttribute(bi, 4)); gu.setAttribute('aBw', new THREE.BufferAttribute(bw, 4, true)); this.umb.push(batch(gu, 60, mat(ai, true), d)) })
+  }
+  private fk(q: Int16Array, r: Float32Array, f: number, i: number, off: THREE.Vector3[], sc: number, wq: Float64Array, wp: Float64Array) {
+    const k = (f * this.hd.bones + i) * 4, a = q[k] / 32767, b = q[k + 1] / 32767, c = q[k + 2] / 32767, d = q[k + 3] / 32767
+    if (!i) { wq[0] = a; wq[1] = b; wq[2] = c; wq[3] = d; wp[0] = r[f * 3] * sc; wp[1] = r[f * 3 + 1] * sc; wp[2] = r[f * 3 + 2] * sc; return }
+    const p = this.hd.par[i] * 4, x = wq[p], y = wq[p + 1], z = wq[p + 2], w = wq[p + 3], o = i * 4, v = off[i], P = this.hd.par[i] * 3
+    wq[o] = w * a + x * d + y * c - z * b; wq[o + 1] = w * b - x * c + y * d + z * a; wq[o + 2] = w * c + x * b - y * a + z * d; wq[o + 3] = w * d - x * a - y * b - z * c
+    const tx = 2 * (y * v.z - z * v.y), ty = 2 * (z * v.x - x * v.z), tz = 2 * (x * v.y - y * v.x); wp[i * 3] = wp[P] + v.x + w * tx + y * tz - z * ty; wp[i * 3 + 1] = wp[P + 1] + v.y + w * ty + z * tx - x * tz; wp[i * 3 + 2] = wp[P + 2] + v.z + w * tz + x * ty - y * tx
+  }
+  /** Bone transform in character space. */
+  boneWorld(av: number, c: Clip, f: number, bone: number, p: THREE.Vector3, q: THREE.Quaternion) { const wq = new Float64Array(this.hd.bones * 4), wp = new Float64Array(this.hd.bones * 3), sc = this.rest[av][0].elements[13] / this.hd.refH; for (let i = 0; i <= bone; i++) this.fk(this.rot[c.id], this.root[c.id], f, i, this.off[av], sc, wq, wp); p.set(wp[bone * 3], wp[bone * 3 + 1], wp[bone * 3 + 2]); q.set(wq[bone * 4], wq[bone * 4 + 1], wq[bone * 4 + 2], wq[bone * 4 + 3]) }
+  /** Hip height of a clip's first frame, used to seat riders. */
+  hipHeight(av: number, c: Clip): number { return this.root[c.id][1] * this.rest[av][0].elements[13] / this.hd.refH }
+  static async load(q: QualityProfile): Promise<Crowd> { const [b, t] = await Promise.all([fetchBin('data/avatars.bin'), loadArray('tex/avatars.webp', { w: 1024, h: 1024, layers: 23, cols: 5, srgb: true, scale: q.matScale, aniso: 4 })]); return new Crowd(b, t, q) }
+  begin(cam: THREE.Camera) { this.cam.copy(cam.position); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const a of this.b) for (const l of a) l.n = 0; for (const u of this.umb) u.n = 0 }
+  push(av: number, x: number, y: number, z: number, q: THREE.Quaternion, a: Anim, hue: number, val: number, scale = 1, umb?: THREE.Color | null, flash = 0) {
+    const d = Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z); this.sp.center.set(x, y + .9, z); this.sp.radius = d < 45 ? 9 : 2; if (d > 260 || !this.fr.intersectsSphere(this.sp)) return
+    const k = this.q.lodK; let l = d < 11 * k ? 0 : d < 38 * k ? 1 : 2, B = this.b[av][l]; while (B.n >= B.cap && l < 2) B = this.b[av][++l]; if (B.n >= B.cap) return
+    const put = (B: Batch, tx: number, ty: number, tz: number) => { const i = B.n++; B.pos[i * 4] = x; B.pos[i * 4 + 1] = y; B.pos[i * 4 + 2] = z; B.pos[i * 4 + 3] = scale; q.toArray(B.quat, i * 4); frame(a.clip, a.t, B.fa, i * 4); B.fa[i * 4 + 3] = a.k < 1 ? 1 - a.k : 0; if (a.k < 1) frame(a.prev, a.pt, B.fb, i * 3); B.tint[i * 4] = tx; B.tint[i * 4 + 1] = ty; B.tint[i * 4 + 2] = tz; B.tint[i * 4 + 3] = flash }
+    put(B, hue, val, 0); if (umb && this.umb[av].n < this.umb[av].cap) put(this.umb[av], umb.r, umb.g, umb.b)
+  }
+  end() { const fin = (B: Batch) => { B.mesh.visible = B.n > 0; B.geo.instanceCount = B.n; if (B.n) for (const a of B.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * a.itemSize); a.needsUpdate = true } }; for (const a of this.b) a.forEach(fin); this.umb.forEach(fin) }
+}
+function umbrella(): THREE.BufferGeometry { const p: number[] = [], n: number[] = [], u: number[] = [], l: number[] = [], ix: number[] = [], N = 8, R = .56, top = .95, v = (x: number, y: number, z: number, nx: number, ny: number, nz: number, k: number) => { p.push(x, y, z); n.push(nx, ny, nz); u.push(0, 0); l.push(0, k, 0, 0); return p.length / 3 - 1 }
+  for (let i = 0; i < N; i++) for (let j = 0; j < 3; j++) { const a = i / N * 6.283, b = (i + 1) / N * 6.283, f = (t: number, w: number): [number, number, number] => [Math.cos(w) * R * Math.sin(t * 1.25) / Math.sin(1.25), top - (1 - Math.cos(t * 1.25)) * .36, Math.sin(w) * R * Math.sin(t * 1.25) / Math.sin(1.25)], q = [[j / 3, a], [j / 3, b], [(j + 1) / 3, b], [(j + 1) / 3, a]].map(([t, w]) => { const c = f(t, w); return v(c[0], c[1], c[2], c[0] * .9, .6, c[2] * .9, 0) }); ix.push(q[0], q[1], q[2], q[0], q[2], q[3]) }
+  for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, b = (i + 1) / 5 * 6.283, r = .009, q = [v(Math.cos(a) * r, -.05, Math.sin(a) * r, Math.cos(a), 0, Math.sin(a), 1), v(Math.cos(b) * r, -.05, Math.sin(b) * r, Math.cos(b), 0, Math.sin(b), 1), v(Math.cos(b) * r, top + .05, Math.sin(b) * r, Math.cos(b), 0, Math.sin(b), 1), v(Math.cos(a) * r, top + .05, Math.sin(a) * r, Math.cos(a), 0, Math.sin(a), 1)]; ix.push(q[0], q[1], q[2], q[0], q[2], q[3]) }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(u), 2)); g.setAttribute('aLy', new THREE.BufferAttribute(new Uint8Array(l), 4)); g.setIndex(ix); return g }

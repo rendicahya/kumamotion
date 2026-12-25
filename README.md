@@ -1,0 +1,55 @@
+# KUMAMOTION · 熊本
+
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: 1.5 × 1.5 km around Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, and Kumamoto Castle. No server, no install.
+
+**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 20 MB to load)
+
+![Kumamoto Castle](docs/castle.jpg)
+![Shimotōri arcade](docs/shimotori.jpg)
+
+## What is in it
+
+- **The actual city.** 3,699 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions.
+- **City life.** Traffic that keeps left and obeys the lights, trams you can ride, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
+- **Things to do.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 12-stop stamp rally of landmarks; a police system without guns.
+- Indonesian and English interface. Keyboard and mouse, or a gamepad.
+
+Shops, brands, characters and story are fictional. Only public street and landmark names are real.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| WASD + mouse | Move, look, drive |
+| Shift / Space | Sprint / jump, handbrake |
+| F | Enter or leave a vehicle |
+| E | Talk, board a tram, buy a drink |
+| Left / right click | Punch / kick |
+| T, R, H, G | Taxi work, radio, horn, siren |
+| M, C, V, Esc | Map with GPS, camera, look back, pause |
+
+## Development
+
+```
+npm install
+npm run dev        # http://localhost:5199
+npm run typecheck
+npm test           # also checks the shipped city data
+npm run build
+```
+
+Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds the data pipeline that turns the sources below into `public/data` and `public/tex`; it is not needed to run or build the game.
+
+## Data and licences
+
+| Source | Used for | Licence |
+| --- | --- | --- |
+| [PLATEAU](https://www.mlit.go.jp/plateau/), Kumamoto City 2022, MLIT Japan | Buildings (processed) | CC BY 4.0 |
+| [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html), 国土地理院 | Elevation, aerial imagery (processed) | GSI terms, attribution |
+| © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Streets, trams, points of interest | ODbL 1.0 |
+| [Poly Haven](https://polyhaven.com) | Surface materials | CC0 |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | People and animations | MIT |
+| Sketchfab: own.guest, DanielZhabotinsky, ProPolyModels, ahadika, Nyilonelycompany, Bandit.545, Alex.Ka., volkovatatyana | Vehicles (modified, badges removed) | CC BY 4.0 |
+| Google Fonts, Barlow Condensed | Shop signs, interface | OFL |
+
+The street-network data in `public/data/world.bin` is a derivative database of OpenStreetMap and is available under the ODbL.

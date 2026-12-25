@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest'
+import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
+import { Body, SPECS, carVsCar } from '../src/sim/carphys'
+import type { ModelInfo } from '../src/gfx/fleet'
+import type { World } from '../src/world/data'
+const flat = { groundAt: () => 0, heightAt: () => 0, carriage: () => 3, road: () => 3, half: 1e6 } as unknown as World, info = { w: 1.7, h: 1.45, L: 4.2, wheels: [], wheelBase: 2.5, a: 1.25, b: 1.25 } as unknown as ModelInfo
+const drive = (b: Body, s: number, throttle: number, steer: number, hand = false) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle, steer, hand }, flat) }
+describe('math', () => {
+  it('walks a path by arc length', () => { const p = new Path([0, 0, 10, 0, 10, 10]); expect(p.length).toBeCloseTo(20); const o = p.at(15); expect(o[0]).toBeCloseTo(10); expect(o[1]).toBeCloseTo(5); expect(p.nearest(11, 4).s).toBeCloseTo(14) })
+  it('wraps angles and measures segments', () => { expect(wrapPi(Math.PI * 3)).toBeCloseTo(-Math.PI); expect(segDist(5, 3, 0, 0, 10, 0).d).toBeCloseTo(3) })
+  it('has a repeatable generator', () => { const a = rng(7), b = rng(7); for (let i = 0; i < 20; i++) expect(a()).toBe(b()) })
+})
+describe('vehicle physics', () => {
+  for (const m of ['keitruck', 'hatch', 'ae86', 'crown', 'bus', 'moto']) it(`${m} accelerates, turns left with positive steer, and stops`, () => {
+    const b = new Body(m, info, SPECS[m]); b.place(flat, 0, 0, 0); drive(b, 5, 1, 0); expect(b.speed).toBeGreaterThan(5); expect(b.speed).toBeLessThanOrEqual(SPECS[m].vmax + .5); expect(Math.abs(b.x)).toBeLessThan(.05)
+    const y = b.yaw; drive(b, 1, .3, 1); expect(b.yaw - y).toBeGreaterThan(.1); expect(Number.isFinite(b.x + b.z)).toBe(true); drive(b, 9, -1, 0); drive(b, 3, 0, 0, true); expect(Math.abs(b.speed)).toBeLessThan(.3) })
+  it('does not spin out at full lock without the handbrake', () => { const b = new Body('ae86', info, SPECS.ae86); b.place(flat, 0, 0, 0); drive(b, 4, 1, 0); for (let i = 0; i < 180; i++) { b.step(1 / 60, { throttle: .5, steer: 1, hand: false }, flat); const side = Math.abs(b.vx * Math.cos(b.yaw) - b.vz * Math.sin(b.yaw)); expect(side).toBeLessThan(Math.abs(b.speed) * .6 + .5) } })
+  it('separates overlapping cars and conserves momentum', () => { const a = new Body('hatch', info, SPECS.hatch), b = new Body('hatch', info, SPECS.hatch); a.place(flat, 0, 0, 0); b.place(flat, 0, 4, 0); a.vz = 10; const i = carVsCar(a, b)!; expect(i.v).toBeGreaterThan(5); expect(a.vz + b.vz).toBeCloseTo(10, 5); expect(b.vz).toBeGreaterThan(a.vz) })
+})

@@ -1,0 +1,63 @@
+// World data schema + spatial queries (terrain height, surface type, bridges).
+import * as THREE from 'three'
+import { fetchBin, fetchJson, loadBitmap, pixels } from '../core/assets'
+import { Path, clamp, pointInPoly } from '../core/mathx'
+export interface Edge { a: number; b: number; h: string; o: number; n: number; p: number[]; nl: number; cl: number; cr: number; sw: number; l: number; r: number; br: number; cv: number; d: number }
+export interface Bridge { pts: [number, number, number][]; l: number; r: number; sw: number; foot: number; major: number; name: string }
+export interface Prism { t: number; g: number; c: [number, number, number]; l: number[][] }
+export interface Building { u: number; s: number; f: number; n: number; p: Prism[] }
+export interface Signal { it: number; e: number; end: 0 | 1; d: number; t: [number, number]; l: number; big: number }
+export interface Stop { n: string; en: string; ref?: string; p: [number, number] }
+export interface WorldJson {
+  half: number; n: number; s: number; m: number; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
+  arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
+  inter: { c: [number, number]; r: number }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
+  marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
+  far: { t: number; g: number; l: number[] }[]; trees: [number, number, number, number][]
+  props: { pole: number[][][]; lamp: number[][]; vend: number[][]; bus: number[][]; bike: number[][]; sign: number[][]; guard: number[][] }
+  parked: number[][]; tram: { e: number[]; w: number[]; stops: Stop[] }; buildings: Building[]
+}
+interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, number, number, number] }
+export class World {
+  readonly h: Float32Array; readonly wy: Float32Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
+  splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), 255 at 3072²
+  splatBmp!: ImageBitmap
+  constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
+    const n = j.n, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * n); for (let y = 0; y < n; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
+    this.h = dec(height); this.wy = dec(water); this.paths = j.edges.map(e => new Path(e.p))
+    this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } })
+  }
+  static async load(): Promise<World> {
+    const [j, h, w, s] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp')])
+    const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = pixels(s); return wd
+  }
+  get half() { return this.j.half }
+  private grid(A: Float32Array, x: number, z: number): number {
+    const { n, s, half } = this.j, fx = clamp((x + half) / s - .5, 0, n - 1.001), fz = clamp((z + half) / s - .5, 0, n - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
+    return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v
+  }
+  heightAt(x: number, z: number): number { return this.grid(this.h, x, z) }
+  /** Water surface height or null when dry. */
+  waterAt(x: number, z: number): number | null { const { n, s, half } = this.j, i = Math.floor((x + half) / s), j = Math.floor((z + half) / s); if (i < 0 || j < 0 || i >= n || j >= n) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v }
+  /** Walkable/drivable height; bridge decks win when the query is above (or not far below) them. */
+  groundAt(x: number, z: number, y = 1e9): number {
+    let g = this.heightAt(x, z)
+    for (const b of this.bridges) {
+      if (x < b.box[0] || z < b.box[1] || x > b.box[2] || z > b.box[3]) continue
+      const { d, s } = b.path.nearest(x, z); if (d > Math.max(b.l, b.r)) continue
+      if (s <= .01 || s >= b.path.length - .01) continue
+      const o = b.path.at(s), side = (x - o[0]) * o[3] - (z - o[1]) * o[2]; if (side > b.l || side < -b.r) continue
+      const i = b.path.seg(s), t = (s - b.path.acc[i]) / (b.path.acc[i + 1] - b.path.acc[i] || 1), dy = b.ys[i] + (b.ys[i + 1] - b.ys[i]) * t
+      if (y > dy - 1.6) g = Math.max(g, dy)
+    }
+    return g
+  }
+  normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }
+  private sdf(c: number, x: number, z: number): number { const m = this.j.m, i = clamp(Math.floor((x + this.half) / (2 * this.half) * m), 0, m - 1), j = clamp(Math.floor((z + this.half) / (2 * this.half) * m), 0, m - 1); return (this.splat[(j * m + i) * 4 + c] - 127.5) / 127.5 * 6 }
+  /** Metres inside (+) / outside (−) the carriageway, clamped to ±6. */
+  carriage(x: number, z: number) { return this.sdf(0, x, z) }
+  road(x: number, z: number) { return this.sdf(1, x, z) }
+  tramBed(x: number, z: number) { return this.sdf(2, x, z) }
+  inArcade(x: number, z: number): boolean { return this.j.arcades.some(a => pointInPoly(x, z, a.l)) }
+  str(i: number) { return i >= 0 ? this.j.strs[i] : '' }
+}
