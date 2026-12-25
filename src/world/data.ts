@@ -35,7 +35,7 @@ export class World {
     const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = pixels(s); return wd
   }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
-  readonly lanes: { p: number[]; half: number; join: boolean | 'street' }[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  readonly lanes: { p: number[]; half: number; join: boolean | 'street' }[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number }[] = [] /* people who keep a stall */; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
     this.decks.push({ l, y: typeof y === 'number' ? () => y : y, box: b }); const B = this.deckBox; B[0] = Math.min(B[0], b[0]); B[1] = Math.min(B[1], b[1]); B[2] = Math.max(B[2], b[2]); B[3] = Math.max(B[3], b[3])

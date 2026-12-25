@@ -97,6 +97,10 @@ export class City {
   }
   private tv: VehVisual = { model: 'tramA', pos: new THREE.Vector3(), quat: new THREE.Quaternion(), a: new THREE.Color(1, 1, 1), b: new THREE.Color(1, 1, 1), brake: 0, head: 0, ind: 0, siren: 0, dmg: 0, steer: 0, spin: 0, seed: 0 }
   extra(v: Vehicle) { return v.cop ? { model: 'lightbar' as const, y: v.body.info.h - .02, z: -.1 } : v.taxi ? { model: 'taxiLamp' as const, y: v.body.info.h - .02, z: -.1 } : undefined }
-  draw(cam: THREE.Camera) { const f = this.fleet; f.begin(cam); for (const v of this.all) f.push(v.vis, this.extra(v)); for (const v of this.parkNear(cam.position.x, cam.position.z, 190)) if (v.model !== 'bicycle' || Math.hypot(v.body.x - cam.position.x, v.body.z - cam.position.z) < 75) f.push(v.vis, this.extra(v)); for (const t of this.trams) for (const p of t.parts) { this.tv.model = t.model; this.tv.pos.copy(p.pos); this.tv.quat.setFromAxisAngle(Y, p.yaw); this.tv.head = this.night > .25 ? 1 : .25; this.tv.brake = t.v < .5 ? 1 : 0; f.push(this.tv) } f.end() }
+  /** Bicycles ridden by people, refreshed every step by the crowd. */
+  extras: VehVisual[] = []
+  /** A rider came off: leave the bicycle lying in the road. */
+  dropBike(v: VehVisual, yaw: number) { const b = this.make('bicycle', 'parked'); b.vis.a.copy(v.a); b.vis.b.copy(v.b); b.body.place(this.w, v.pos.x, v.pos.z, yaw); b.body.roll = 1.3; b.body.orient(this.w, 1); this.sync(b, 0); this.parkAdd(b) }
+  draw(cam: THREE.Camera) { const f = this.fleet; f.begin(cam); for (const v of this.extras) f.push(v); for (const v of this.all) f.push(v.vis, this.extra(v)); for (const v of this.parkNear(cam.position.x, cam.position.z, 190)) if (v.model !== 'bicycle' || Math.hypot(v.body.x - cam.position.x, v.body.z - cam.position.z) < 75) f.push(v.vis, this.extra(v)); for (const t of this.trams) for (const p of t.parts) { this.tv.model = t.model; this.tv.pos.copy(p.pos); this.tv.quat.setFromAxisAngle(Y, p.yaw); this.tv.head = this.night > .25 ? 1 : .25; this.tv.brake = t.v < .5 ? 1 : 0; f.push(this.tv) } f.end() }
 }
 const A1 = [0, 0, 0, 0], A2 = [0, 0, 0, 0]
