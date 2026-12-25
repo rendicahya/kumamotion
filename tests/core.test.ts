@@ -1,3 +1,4 @@
+import { SEASONS, daylight, season } from '../src/core/season'
 import { describe, expect, it } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
 import { Body, SPECS, carVsCar } from '../src/sim/carphys'
@@ -16,4 +17,11 @@ describe('vehicle physics', () => {
     const y = b.yaw; drive(b, 1, .3, 1); expect(b.yaw - y).toBeGreaterThan(.1); expect(Number.isFinite(b.x + b.z)).toBe(true); drive(b, 9, -1, 0); drive(b, 3, 0, 0, true); expect(Math.abs(b.speed)).toBeLessThan(.3) })
   it('does not spin out at full lock without the handbrake', () => { const b = new Body('ae86', info, SPECS.ae86); b.place(flat, 0, 0, 0); drive(b, 4, 1, 0); for (let i = 0; i < 180; i++) { b.step(1 / 60, { throttle: .5, steer: 1, hand: false }, flat); const side = Math.abs(b.vx * Math.cos(b.yaw) - b.vz * Math.sin(b.yaw)); expect(side).toBeLessThan(Math.abs(b.speed) * .6 + .5) } })
   it('separates overlapping cars and conserves momentum', () => { const a = new Body('hatch', info, SPECS.hatch), b = new Body('hatch', info, SPECS.hatch); a.place(flat, 0, 0, 0); b.place(flat, 0, 4, 0); a.vz = 10; const i = carVsCar(a, b)!; expect(i.v).toBeGreaterThan(5); expect(a.vz + b.vz).toBeCloseTo(10, 5); expect(b.vz).toBeGreaterThan(a.vz) })
+})
+describe('seasons', () => {
+  it('gives long summer days and short winter ones', () => {
+    const len = (k: keyof typeof SEASONS) => { season.now = k; const [up, down] = daylight(); return down - up }
+    const [a, b, c, d] = [len('spring'), len('summer'), len('autumn'), len('winter')]; season.now = 'autumn'
+    expect(b).toBeGreaterThan(a); expect(a).toBeGreaterThan(c); expect(c).toBeGreaterThan(d); expect(b).toBeLessThan(14.5); expect(d).toBeGreaterThan(9.8)
+  })
 })

@@ -1,8 +1,9 @@
 import type { Lang } from './i18n'
+import type { Season } from './season'
 export type Quality = 'low' | 'medium' | 'high'
-export interface Settings { quality: Quality; lang: Lang; volume: number; music: number; sens: number; invertY: boolean; traffic: number; peds: number }
+export interface Settings { quality: Quality; lang: Lang; volume: number; music: number; sens: number; invertY: boolean; traffic: number; peds: number; season: Season }
 const KEY = 'kumamotion.settings'
-const def: Settings = { quality: 'high', lang: 'id', volume: .8, music: .5, sens: 1, invertY: false, traffic: 1, peds: 1 }
+const def: Settings = { quality: 'high', lang: 'id', volume: .8, music: .5, sens: 1, invertY: false, traffic: 1, peds: 1, season: 'autumn' }
 export function loadSettings(): Settings { try { return { ...def, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { ...def } } }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ } }
 export interface QualityProfile { matScale: number; shadow: number; cascades: number; shadowFar: number; pixelRatio: number; ao: boolean; bloom: boolean; far: number; cars: number; peds: number; treeNear: number; lodK: number }

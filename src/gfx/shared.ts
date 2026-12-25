@@ -8,7 +8,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(.6, .7, .8) }, uFogSun: { value: new THREE.Color(1, .9, .7) }, uFogD: { value: .00022 }, uSkyAmb: { value: new THREE.Color(.5, .6, .7) },
   uHL: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHD: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) },
-  uWind: { value: new THREE.Vector2(1, .4) },
+  uGrass: { value: new THREE.Vector4(1, 1, 1, 0) }, uWind: { value: new THREE.Vector2(1, .4) },
 }
 export const NOISE = /* glsl */`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -25,7 +25,7 @@ export interface PatchOpts {
 }
 const FPARS = /* glsl */`
 varying vec3 vWP; varying vec3 vWN;
-uniform float uTime,uNight,uWet,uRain,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb;
+uniform float uTime,uNight,uWet,uRain,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb; uniform vec4 uGrass;
 ${NOISE}
 uniform vec4 uHL[5],uHD[5]; float wetF,wetK=1.;
 vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<5;i++){ if(uHL[i].w<.01) continue; vec3 d=p-uHL[i].xyz; float L=length(d); if(L>48.) continue; d/=max(L,.01); float c=dot(d,uHD[i].xyz); float k=smoothstep(.86,.985,c)*smoothstep(48.,8.,L)*uHL[i].w/(1.+L*L*.012); s+=k*(.35+.65*max(dot(n,-d),0.)); } return s*vec3(1.,.94,.8); }

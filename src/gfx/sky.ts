@@ -2,12 +2,13 @@
 import * as THREE from 'three'
 import { CSM } from 'three/addons/csm/CSM.js'
 import { clamp, lerp, smooth } from '../core/mathx'
+import { def } from '../core/season'
 import type { QualityProfile } from '../core/settings'
 import { NOISE, U, setCSM } from './shared'
 const RE = 6371e3, RA = 6471e3, HR = 8000, HM = 1200, BR = [5.8e-6, 13.5e-6, 33.1e-6], BM = 6e-6, BO = [.65e-6, 1.881e-6, .085e-6]
-const LAT = 32.8 * Math.PI / 180, DECL = -9 * Math.PI / 180
+const LAT = 32.8 * Math.PI / 180
 export function sunDir(h: number, o = new THREE.Vector3()): THREE.Vector3 { // hours, local solar-ish time
-  const H = (h - 12.35) * Math.PI / 12, y = Math.sin(LAT) * Math.sin(DECL) + Math.cos(LAT) * Math.cos(DECL) * Math.cos(H)
+  const DECL = def().decl * Math.PI / 180, H = (h - 12.35) * Math.PI / 12, y = Math.sin(LAT) * Math.sin(DECL) + Math.cos(LAT) * Math.cos(DECL) * Math.cos(H)
   return o.set(-Math.cos(DECL) * Math.sin(H), y, -(Math.cos(LAT) * Math.sin(DECL) - Math.sin(LAT) * Math.cos(DECL) * Math.cos(H))).normalize()
 }
 const hit = (y: number, dy: number, R: number) => { const b = y * dy, c = y * y - R * R, d = b * b - c; return d < 0 ? -1 : -b + Math.sqrt(d) }
