@@ -27,5 +27,5 @@ export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (i
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
   buildLightMap(w, [...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps], city.roof, city.roofN)
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid))
-  return { w, col, mats, city, props, signals, trees, solid }
+  props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, solid }
 }

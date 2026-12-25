@@ -12,7 +12,7 @@ import type { World } from '../world/data'
 import { key, yen, type Hud } from './hud'
 import type { Blip } from './map'
 import type { Cam, Player } from './player'
-export interface Save { cash: number; done: string[]; stamps: string[]; hour: number; pos: [number, number, number] | null; fares: number; km: number }
+export interface Save { cash: number; done: string[]; stamps: string[]; hour: number; pos: [number, number, number] | null; fares: number; km: number; sp?: [number, number, number, number]; sh?: number }
 export interface Ctx { w: World; city: City; people: People; police: Police; player: Player; net: RoadNet; walk: WalkNet; hud: Hud; audio: Audio; fx: Fx; cam: Cam; save: Save; persist(): void; clock: { hour: number; weather(k: 'clear' | 'cloudy' | 'rain'): void }; cine: { on: boolean; f: ((t: number, c: THREE.PerspectiveCamera) => void) | null; t: number }; setRoute(x: number, z: number): void; clearRoute(): void }
 class Fail extends Error {}
 interface Wait { cond: () => boolean; ok: () => void; no: (e: Error) => void }
