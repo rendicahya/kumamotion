@@ -88,7 +88,7 @@ if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*v
 // tram bed: stone setts in the shared streets, lawn track further west
 if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x)*step(sA.b,99.); vec4 t=M(11.,vWP.xz*.5,n1); vec3 c=t.rgb*.92; vec2 q=vWP.xz*mat2(.98,.2,-.2,.98); vec2 g=abs(fract(q*vec2(.55,1.1))-.5); c*=1.-.3*smoothstep(.47,.49,max(g.x,g.y)); vec3 n2; vec3 l=untile(3.,vWP.xz*.5,n2)*vec3(.8,.98,.6)*uGrass.rgb; lawn*=smoothstep(.22,.3,sA.b); c=mix(c,l,lawn); col=mix(col,c,tram); dn=mix(dn,mix(n1,n2,lawn),tram); gR=mix(gR,mix(.8,.95,lawn),tram); }
 // steep ground: dry-stone castle walls, concrete revetments along the rivers
-float steep=smoothstep(.80,.66,gW.y)*(1.-rd);
+float steep=smoothstep(.80,.66,gW.y)*(1.-rd*smoothstep(.5,.66,gW.y));
 if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=mix(c*1.1,c*vec3(.62,.72,.45),mo*.55)*mix(.8,1.1,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));
 diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);`,
