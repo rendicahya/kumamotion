@@ -7,7 +7,7 @@ export function loadSettings(): Settings { try { return { ...def, ...JSON.parse(
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ } }
 export interface QualityProfile { matScale: number; shadow: number; cascades: number; shadowFar: number; pixelRatio: number; ao: boolean; bloom: boolean; far: number; cars: number; peds: number; treeNear: number; lodK: number }
 export const PROFILES: Record<Quality, QualityProfile> = {
-  low: { matScale: .5, shadow: 1024, cascades: 2, shadowFar: 90, pixelRatio: .8, ao: false, bloom: true, far: 2600, cars: 30, peds: 80, treeNear: 45, lodK: .6 },
-  medium: { matScale: .5, shadow: 2048, cascades: 2, shadowFar: 150, pixelRatio: 1, ao: true, bloom: true, far: 5000, cars: 52, peds: 170, treeNear: 70, lodK: .85 },
-  high: { matScale: 1, shadow: 2048, cascades: 3, shadowFar: 260, pixelRatio: 1.25, ao: true, bloom: true, far: 9000, cars: 84, peds: 290, treeNear: 110, lodK: 1.15 },
+  low: { matScale: .5, shadow: 1024, cascades: 2, shadowFar: 90, pixelRatio: .8, ao: false, bloom: true, far: 2600, cars: 30, peds: 80, treeNear: 26, lodK: .6 },
+  medium: { matScale: .5, shadow: 2048, cascades: 2, shadowFar: 150, pixelRatio: 1, ao: true, bloom: true, far: 5000, cars: 52, peds: 170, treeNear: 40, lodK: .85 },
+  high: { matScale: 1, shadow: 2048, cascades: 3, shadowFar: 260, pixelRatio: 1.25, ao: true, bloom: true, far: 9000, cars: 84, peds: 290, treeNear: 58, lodK: 1.15 },
 }

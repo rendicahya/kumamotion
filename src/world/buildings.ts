@@ -100,6 +100,7 @@ function styleOf(b: Building, h: number, area: number, r: () => number, name: st
   const wood = b.s === 1 || (b.s === 5 && h < 10)
   if (/鶴屋/.test(name)) return { front: 'department', side: 'department', tint: [.98, .97, .94], use: 3, shop: true, fh: 4.4 }
   if (/市役所|市庁舎/.test(name)) return { front: 'cityhall', side: 'cityhall', tint: [1, 1, 1], use: 1, shop: false, fh: 3.7 }
+  if (h > 8 && /警察|裁判所|病院|県庁|庁舎|合同|大学|学校|放送|郵便局|会館|センター/.test(name)) { const f = r() < .6 ? 'ribbon' : 'punched'; return { front: f, side: f, tint: pick(PAL.light, r()), use: 1, shop: false, fh: 3.7 } } // public buildings have windows all round
   if (wood && h < 12) return { front: r() < .32 ? 'machiya' : 'siding', side: 'siding', tint: pick([...PAL.light, ...PAL.warm, [.66, .56, .46], [.55, .57, .58]] as RGB[], r()), use: 0, shop: mix || com, fh: 2.9 }
   if (hot) return { front: r() < .6 ? 'hotel' : 'punched', side: 'sideWin', tint: pick([...PAL.warm, ...PAL.light], r()), use: 2, shop: true, fh: 3.1 }
   if (u === 2 || u === 4 || (res && h > 11)) { const br = r() < .38; return { front: br ? 'bricktile' : 'mansion', side: br ? 'bricktile' : 'mansion', tint: pick(br ? PAL.brick : [...PAL.light, ...PAL.warm], r()), use: 0, shop: u === 4, fh: 2.95 } }
@@ -159,7 +160,8 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
           for (const [p0, p1] of [[0, c0], [c0 + W, len]]) C.g.quad([X(p0), base, Z(p0)], [X(p1), base, Z(p1)], [X(p1), p.g + ph, Z(p1)], [X(p0), p.g + ph, Z(p0)], st.tint, L.granite); if (p.g > base) C.g.quad([X(c0), base, Z(c0)], [X(c0 + W), base, Z(c0 + W)], [X(c0 + W), p.g, Z(c0 + W)], [X(c0), p.g, Z(c0)], [.45, .44, .42], L.concrete); y = p.g + ph
         } else if (street && top - p.g > 5 && len > 4 && len < 11 && f === 2 && r() < .22) { const ph = 3; C.s.quad(x0, z0, x1, z1, p.g, p.g + ph, nx, nz, [0, 0, 1, 1], st.tint, [19, seed, 1, 0], [len, ph]); if (p.g > base) C.g.quad([x0, base, z0], [x1, base, z1], [x1, p.g, z1], [x0, p.g, z0], [.45, .44, .42], L.concrete); y = p.g + ph }
         if (top - y < .1) continue
-        const sty = f === 1 || f === 5 ? st.side : st.front, bay = sty === 'mansion' || sty === 'bricktile' ? 3.4 : sty === 'department' ? 4.5 : 3.1, nb = Math.max(1, Math.round(len / bay)), nf = Math.max(1, Math.round((top - y - .3) / st.fh)), u1 = nb / 2, v1 = nf / 2
+        const wide = f === 1 && len > 9 && len > longest * .6 && top - p.g > 7.5 // the long back of a block has windows too, only the short ends stay blank
+        const sty = (f === 1 && !wide) || f === 5 ? st.side : st.front, bay = sty === 'mansion' || sty === 'bricktile' ? 3.4 : sty === 'department' ? 4.5 : 3.1, nb = Math.max(1, Math.round(len / bay)), nf = Math.max(1, Math.round((top - y - .3) / st.fh)), u1 = nb / 2, v1 = nf / 2
         const lay = len < 1.4 ? F('alcblank') : F(sty); C.f.quad(x0, z0, x1, z1, y, top, nx, nz, [0, 0, len < 1.4 ? len / 7 : u1, v1], st.tint, [lay, seed + i * .013, st.use, 0], [len / (len < 1.4 ? len / 7 : u1), (top - y) / v1])
         if ((sty === 'mansion' || sty === 'bricktile') && i === li && len > 6 && nf > 1 && b.u !== 1) balcony(x0, z0, x1, z1, nx, nz, y, (top - y) / nf, nf, nb, st.tint)
         else if (f === 1 && len > 4 && nf > 1 && r() < .4) for (let k = 0; k < Math.min(nf, 6); k++) if (r() < .6) { const t = .15 + r() * .7; acUnit(C.g, x0 + (x1 - x0) * t + nx * .2, y + k * (top - y) / nf + .5, z0 + (z1 - z0) * t + nz * .2, Math.atan2(nx, nz)) }
