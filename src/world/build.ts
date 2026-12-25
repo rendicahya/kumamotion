@@ -17,6 +17,7 @@ import { buildRoads, buildWater } from './roads'
 import { buildTerrain, loadGround } from './terrain'
 import { buildSakura, inSakura, prepareSakura } from './sakura'
 import { Trees } from './trees'
+import { buildYards } from './yards'
 export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; solid: THREE.MeshStandardMaterial }
 export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (id: string, en: string, f: number) => Promise<void>): Promise<Built> {
   await note('Mengunduh data kota', 'Downloading city data', .05)
@@ -26,6 +27,7 @@ export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (i
   await note('Menyusun Kastil Kumamoto', 'Assembling Kumamoto Castle', .72); scene.add(buildCastle(w, col, solid))
   await note('Mengaspal jalan', 'Paving the streets', .76); scene.add(buildRoads(w, col, solid, mats.sign.map!), buildWater(w))
   const signals = new Signals(w), props = buildProps(w, col, solid, mats.sign, signals); scene.add(props.group); const sakura = buildSakura(w, col, mats); scene.add(sakura.group); const parks = buildParks(w, col, mats, decalMaterial(g)); scene.add(parks.group); const kokai = buildKokai(w, col, mats), kuro = buildKurokami(w, col, mats); scene.add(kokai.group, kuro.group)
+  await note('Memagari halaman', 'Fencing the front yards', .82); scene.add(buildYards(w, col, mats, city.fronts))
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
   buildLightMap(w, [...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps], city.roof, city.roofN)
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid))

@@ -30,7 +30,12 @@ export class Collider {
     return { nx, nz, hit }
   }
   /** True when a capsule of radius r fits at this spot. */
-  free(x: number, z: number, r: number, y: number, h: number): boolean { for (const s of this.near(x, z, r, y, h)) if (segDist(x, z, s.ax, s.az, s.bx, s.bz).d < r) return false; for (const c of this.nearPosts(x, z, r + 1.5, y, h)) if (Math.hypot(x - c.x, z - c.z) < r + c.r) return false; return true }
+  free(x: number, z: number, r: number, y: number, h: number): boolean {
+    for (let i = Math.floor((x - r) / C) - 1; i <= Math.floor((x + r) / C) + 1; i++) for (let j = Math.floor((z - r) / C) - 1; j <= Math.floor((z + r) / C) + 1; j++) { const a = this.g.get(this.key(i, j)); if (a) for (let k = 0; k < a.length; k++) { const s = this.segs[a[k]]; if ((s.ax < s.bx ? s.ax : s.bx) > x + r || (s.ax > s.bx ? s.ax : s.bx) < x - r || (s.az < s.bz ? s.az : s.bz) > z + r || (s.az > s.bz ? s.az : s.bz) < z - r || s.y1 <= y + .35 || s.y0 >= y + h) continue; if (segDist(x, z, s.ax, s.az, s.bx, s.bz).d < r) return false } }
+    const R = r + 1.5
+    for (let i = Math.floor((x - R) / C) - 1; i <= Math.floor((x + R) / C) + 1; i++) for (let j = Math.floor((z - R) / C) - 1; j <= Math.floor((z + R) / C) + 1; j++) { const a = this.pg.get(this.key(i, j)); if (a) for (let k = 0; k < a.length; k++) { const c = this.posts[a[k]], dx = x - c.x, dz = z - c.z, q = r + c.r; if (dx * dx + dz * dz < q * q && !(c.hp !== undefined && c.hp <= 0) && c.y1 > y + .2 && c.y0 < y + h) return false } }
+    return true
+  }
   /** First wall hit along a ray (fraction 0..1), respecting wall heights. */
   ray(ax: number, ay: number, az: number, bx: number, by: number, bz: number): { t: number; seg: Seg } | null {
     const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / (C * .5))), seen = new Set<number>(); let best = 2, bs: Seg | null = null

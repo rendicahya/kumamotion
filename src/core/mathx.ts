@@ -35,3 +35,6 @@ export class Path {
   smoothAt(d: number, s: number, o: number[] = []): number[] { const a = this.at(d - s), b = this.at(d + s), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; this.at(d, o); o[2] = (b[0] - a[0]) / l; o[3] = (b[1] - a[1]) / l; return o }
   nearest(x: number, z: number): { d: number; s: number } { let bd = 1e9, bs = 0; for (let i = 0; i < this.n - 1; i++) { const r = segDist(x, z, this.p[i * 2], this.p[i * 2 + 1], this.p[i * 2 + 2], this.p[i * 2 + 3]); if (r.d < bd) { bd = r.d; bs = this.acc[i] + r.t * (this.acc[i + 1] - this.acc[i]) } } return { d: bd, s: bs } }
 }
+/** Packs plain number lists into byte buffers; Array.from with a callback is about ten times slower. */
+export const toI8 = (a: number[]) => { const o = new Int8Array(a.length); for (let i = 0; i < o.length; i++) o[i] = Math.round(a[i] * 127); return o }
+export const toU8 = (a: number[]) => { const o = new Uint8ClampedArray(a.length); for (let i = 0; i < o.length; i++) o[i] = a[i] * 255; return new Uint8Array(o.buffer) }

@@ -1,6 +1,6 @@
 // Everything painted on or built into the streets: markings, curbs, tram rails, bridges, water.
 import * as THREE from 'three'
-import { Path, hash } from '../core/mathx'
+import { Path, hash, toU8 } from '../core/mathx'
 import { stdMat, U } from '../gfx/shared'
 import { Geo, L, meshOf, type RGB } from '../gfx/solid'
 import type { Collider } from './collide'
@@ -34,7 +34,7 @@ export function buildRoads(w: World, col: Collider, solid: THREE.Material, signT
     key: 'paint', uniforms: { sT: { value: signTex } }, vPars: 'varying vec2 vU;', vBegin: 'vU=uv;', fPars: 'varying vec2 vU; uniform sampler2D sT;',
     color: 'diffuseColor.rgb=pow(diffuseColor.rgb,vec3(2.2)); float wr=fbm2(vWP.xz*6.)*.6+fbm2(vWP.xz*1.1)*.5; diffuseColor.a=smoothstep(.98,.55,wr)*.94; if(vU.x>=0.) diffuseColor.a*=smoothstep(.3,.7,texture2D(sT,vU).r);',
   })
-  for (const p of paints.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.p), 3)); const n = new Int8Array(p.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 127; g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.u), 2)); g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(p.c, v => v * 255), 3, true)); g.setIndex(p.i); g.computeBoundingSphere(); const m = new THREE.Mesh(g, pm); m.receiveShadow = true; m.renderOrder = 2; m.matrixAutoUpdate = false; grp.add(ranged(m, 520)) }
+  for (const p of paints.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.p), 3)); const n = new Int8Array(p.p.length); for (let i = 1; i < n.length; i += 3) n[i] = 127; g.setAttribute('normal', new THREE.BufferAttribute(n, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(p.u), 2)); g.setAttribute('color', new THREE.BufferAttribute(toU8(p.c), 3, true)); g.setIndex(p.i); g.computeBoundingSphere(); const m = new THREE.Mesh(g, pm); m.receiveShadow = true; m.renderOrder = 2; m.matrixAutoUpdate = false; grp.add(ranged(m, 520)) }
   // ---- curbs
   const CG = new ChunkGeo(), cc: RGB = [.7, .7, .68]
   const low = (x: number, z: number) => J.marks.cw.some(c => { const dx = x - c.c[0], dz = z - c.c[1]; return Math.abs(dx * c.t[0] + dz * c.t[1]) < c.d / 2 + .8 && Math.abs(dx * c.t[1] - dz * c.t[0]) < c.w / 2 + 3 })

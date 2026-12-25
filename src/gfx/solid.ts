@@ -1,8 +1,9 @@
 // Geometry accumulator + the "solid" uber material (vertex colour × texture-array layer) used for everything man-made that is not a facade.
+import { toI8, toU8 } from '../core/mathx'
 import * as THREE from 'three'
 import type { GroundTextures } from '../world/terrain'
 import { stdMat } from './shared'
-export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18 } as const
+export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20 } as const
 export type RGB = [number, number, number]
 type P3 = readonly [number, number, number]
 export class Geo {
@@ -35,8 +36,8 @@ export class Geo {
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null
     const g = new THREE.BufferGeometry(), n = this.verts
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, v => Math.round(v * 127)), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
-    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(this.c, v => Math.max(0, Math.min(255, Math.round(v * 255)))), 3, true)); g.setAttribute('aL', new THREE.BufferAttribute(Uint8Array.from(this.l), 1))
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
+    g.setAttribute('color', new THREE.BufferAttribute(toU8(this.c), 3, true)); g.setAttribute('aL', new THREE.BufferAttribute(new Uint8Array(this.l), 1))
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere(); g.computeBoundingBox()
     this.p = []; this.n = []; this.u = []; this.c = []; this.l = []; this.i = []; return g
   }
@@ -62,10 +63,14 @@ if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.
 if(L==13){ sR=.38; sM=.75; } if(L==15){ sG=1.; } if(L==16){ sR=.32; } if(L==17){ sR=.06; sM=.4; }
 if(L==18){ // English bond: a course of stretchers, a course of headers
  vec2 q=vU/vec2(.225,.072); float row=floor(q.y),hd=mod(row,2.); q.x=q.x*(1.+hd)+hd*.25; vec2 id=vec2(floor(q.x),row),f=fract(q),fw=max(fwidth(vU)/vec2(.225,.072)*vec2(1.+hd,1.),vec2(1e-4)); vec2 m=vec2(.022*(1.+hd),.075); vec2 e=smoothstep(m-fw,m+fw,f)*(1.-smoothstep(1.-m-fw,1.-m+fw,f)); float br=e.x*e.y,far=smoothstep(.25,.9,max(fw.x,fw.y)); br=mix(br,.84,far); float t=mix(h21(id*.731+3.1),.5,far); vec3 bc=vc*mix(vec3(.62,.58,.6),vec3(1.22,1.16,1.1),t)*(.8+.4*vn(vWP.xz*40.+vWP.y*55.)); col=mix(vec3(.42,.39,.35),bc,br); sR=.86; }
+if(L==19){ // hollow concrete blocks, streaked by rain from the top
+ vec2 S=vec2(.4,.2),q=vU/S; float row=floor(q.y); q.x+=mod(row,2.)*.5; vec2 id=vec2(floor(q.x),row),f=fract(q),fw=max(fwidth(vU)/S,vec2(1e-4)),m=vec2(.014,.03); vec2 e=smoothstep(m-fw,m+fw,f)*(1.-smoothstep(1.-m-fw,1.-m+fw,f)); float br=mix(e.x*e.y,.92,smoothstep(.2,.8,max(fw.x,fw.y))); col=vc*mix(.62,1.,br)*(.9+.16*h21(id*.37+1.7))*(.82+.36*vn(vU*71.)); float st=vn(vec2(vU.x*4.,vWP.y*.7)); col*=1.-.3*smoothstep(.5,.9,st); col=mix(col,col*vec3(.72,.8,.6),smoothstep(.35,.0,hAG)*.6); sR=.93; }
+if(L==20){ // clipped evergreen hedge
+ vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=texture(mN,vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; }
 if(L!=15&&L!=17) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=sR;',
-    normal: `metalnessFactor=sM; { float k=.8*(1.-smoothstep(15.,70.,cdS)); if(k>.01&&L>0&&L<13){ vec3 dp1=dFdx(vWP),dp2=dFdy(vWP); vec2 d1=dFdx(vU),d2=dFdy(vU); vec3 N=normalize(vWN); vec3 T=dp1*d2.y-dp2*d1.y; T=T-N*dot(N,T); float tl=length(T); if(tl>1e-9){ T/=tl; vec3 B=cross(N,T); vec3 wn=normalize(N+(T*sN.x+B*sN.y)*k); normal=normalize((viewMatrix*vec4(wn,0.)).xyz)*(gl_FrontFacing?1.:-1.); } } }`,
+    normal: `metalnessFactor=sM; { float k=.8*(1.-smoothstep(15.,70.,cdS)); if(k>.01&&(L>0&&L<13||L==20)){ vec3 dp1=dFdx(vWP),dp2=dFdy(vWP); vec2 d1=dFdx(vU),d2=dFdy(vU); vec3 N=normalize(vWN); vec3 T=dp1*d2.y-dp2*d1.y; T=T-N*dot(N,T); float tl=length(T); if(tl>1e-9){ T/=tl; vec3 B=cross(N,T); vec3 wn=normalize(N+(T*sN.x+B*sN.y)*k); normal=normalize((viewMatrix*vec4(wn,0.)).xyz)*(gl_FrontFacing?1.:-1.); } } }`,
     emissive: 'totalEmissiveRadiance+=sG*vc*mix(.55,2.2,uNight); { float fl=smoothstep(62.,24.,distance(vWP.xz,vec2(-117.,-45.)))*smoothstep(44.,47.,vWP.y)*uNight; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.62)*fl*(.75-.35*vWN.y); }',
   })
 }

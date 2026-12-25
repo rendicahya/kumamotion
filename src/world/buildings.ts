@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import facades from '../data/facades.json'
 import signs from '../data/signs.json'
 import { loadArray, loadTex } from '../core/assets'
-import { hash, pointInPoly, rng } from '../core/mathx'
+import { hash, pointInPoly, rng, toI8, toU8 } from '../core/mathx'
 import { stdMat } from '../gfx/shared'
 import { Geo, L, meshOf, type RGB } from '../gfx/solid'
 import type { QualityProfile } from '../core/settings'
@@ -25,8 +25,8 @@ export class Quads { // generic textured quads: position, normal, uv, tint, laye
   }
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null; const g = new THREE.BufferGeometry(), n = this.p.length / 3
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, v => Math.round(v * 127)), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
-    g.setAttribute('color', new THREE.BufferAttribute(Uint8Array.from(this.c, v => Math.max(0, Math.min(255, v * 255))), 3, true)); g.setAttribute('aF', new THREE.BufferAttribute(new Float32Array(this.a), 4)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(this.m), 2))
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
+    g.setAttribute('color', new THREE.BufferAttribute(toU8(this.c), 3, true)); g.setAttribute('aF', new THREE.BufferAttribute(new Float32Array(this.a), 4)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(this.m), 2))
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g
   }
 }
@@ -41,7 +41,7 @@ export class SignGeo { // atlas quads, authored as free-standing oriented rectan
   /** Free quad: a→b along the bottom edge seen from the front, c above b, d above a. */
   quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], r: Rect, glow = 0) { const o = this.p.length / 3, W = SIGN.w, H = SIGN.h, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H, x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...n) || 1; for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3) }
   build(): THREE.BufferGeometry | null {
-    if (!this.i.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(this.n, v => Math.round(v * 127)), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('aG', new THREE.BufferAttribute(new Float32Array(this.g), 1)); g.setIndex(this.i); g.computeBoundingSphere(); return g
+    if (!this.i.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('aG', new THREE.BufferAttribute(new Float32Array(this.g), 1)); g.setIndex(this.i); g.computeBoundingSphere(); return g
   }
 }
 export interface CityMaterials { facade: THREE.MeshStandardMaterial; shop: THREE.MeshStandardMaterial; sign: THREE.MeshStandardMaterial; solid: THREE.MeshStandardMaterial }
@@ -111,11 +111,13 @@ function styleOf(b: Building, h: number, area: number, r: () => number, name: st
   return { front: f, side: r() < .55 ? 'sideWin' : 'alcblank', tint: pick(f === 'bricktile' ? PAL.brick : [...PAL.light, ...PAL.grey, ...PAL.warm], r()), use: off ? 1 : 3, shop: com || mix || (off && r() < .55), fh: 3.45 }
 }
 const area2 = (l: number[], st = 4) => { let s = 0; const n = l.length / st; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += l[i * st] * l[j * st + 1] - l[j * st] * l[i * st + 1] } return s / 2 }
-export interface CityOut { group: THREE.Group; lamps: LampSpot[]; roof: Float32Array; roofN: number; entrances: { x: number; z: number; nx: number; nz: number }[] }
+export interface CityOut { group: THREE.Group; lamps: LampSpot[]; roof: Float32Array; roofN: number; entrances: { x: number; z: number; nx: number; nz: number }[]; fronts: Front[] }
+/** Street side of a dwelling that has no shop in it. */
+export interface Front { ax: number; az: number; bx: number; bz: number; nx: number; nz: number; top: number }
 export const LANDMARK = /熊本城|天守|櫓|本丸御殿|長塀|監物/
 /** Buildings replaced by hand-modelled landmarks: predicate on name and centroid. */
 export async function buildCity(w: World, col: Collider, m: CityMaterials, skip: (name: string, x: number, z: number, b: Building) => boolean, yieldUi: (f: number) => Promise<void>): Promise<CityOut> {
-  const chunks = new Map<string, { f: Quads; s: Quads; g: Geo; r: Geo; k: SignGeo }>(), lamps: LampSpot[] = [], entrances: CityOut['entrances'] = []
+  const chunks = new Map<string, { f: Quads; s: Quads; g: Geo; r: Geo; k: SignGeo }>(), lamps: LampSpot[] = [], entrances: CityOut['entrances'] = [], fronts: Front[] = []
   const chunk = (x: number, z: number) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { f: new Quads(), s: new Quads(), g: new Geo(), r: new Geo(), k: new SignGeo() }); return c }
   const { x0: X0, z0: Z0, x1: X1, z1: Z1 } = w.j, rk = 1 / 1.46, RN = Math.ceil((X1 - X0) * rk), RZ = Math.ceil((Z1 - Z0) * rk), roof = new Float32Array(RN * RZ).fill(-999)
   const raster = (l: number[], t: number) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < l.length; i += 4) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]) } for (let j = Math.max(0, Math.floor((z0 - Z0) * rk)); j <= Math.min(RZ - 1, (z1 - Z0) * rk); j++) for (let i = Math.max(0, Math.floor((x0 - X0) * rk)); i <= Math.min(RN - 1, (x1 - X0) * rk); i++) if (pointInPoly((i + .5) / rk + X0, (j + .5) / rk + Z0, l, 4)) { const k = j * RN + i; if (t > roof[k]) roof[k] = t } }
@@ -169,6 +171,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
           const W = Math.min(8, len * .6), c0 = (len - W) / 2, X = (d: number) => x0 + (x1 - x0) * d / len, Z = (d: number) => z0 + (z1 - z0) * d / len, ph = Math.min(3.6, top - p.g); C.s.quad(X(c0), Z(c0), X(c0 + W), Z(c0 + W), p.g, p.g + ph, nx, nz, [0, 0, 1, 1], st.tint, [b.u === 2 ? 9 : 8, seed, 1, 0], [W, ph]); lamps.push({ x: X(len / 2) + nx * 2, z: Z(len / 2) + nz * 2, r: 7, c: [1, .88, .7], i: .4 })
           for (const [p0, p1] of [[0, c0], [c0 + W, len]]) C.g.quad([X(p0), base, Z(p0)], [X(p1), base, Z(p1)], [X(p1), p.g + ph, Z(p1)], [X(p0), p.g + ph, Z(p0)], st.tint, L.granite); if (p.g > base) C.g.quad([X(c0), base, Z(c0)], [X(c0 + W), base, Z(c0 + W)], [X(c0 + W), p.g, Z(c0 + W)], [X(c0), p.g, Z(c0)], [.45, .44, .42], L.concrete); y = p.g + ph
         } else if (street && top - p.g > 5 && len > 4 && len < 11 && f === 2 && r() < .22) { const ph = 3; C.s.quad(x0, z0, x1, z1, p.g, p.g + ph, nx, nz, [0, 0, 1, 1], st.tint, [19, seed, 1, 0], [len, ph]); if (p.g > base) C.g.quad([x0, base, z0], [x1, base, z1], [x1, p.g, z1], [x0, p.g, z0], [.45, .44, .42], L.concrete); y = p.g + ph }
+        if (f >= 1 && f <= 3 && !ys && y < p.g + .5 && len > 2.6 && top - p.g < 12.5 && (b.u < 2 || b.s === 1 || b.s === 5 || b.u === 2)) fronts.push({ ax, az, bx, bz, nx, nz, top })
         if (top - y < .1) continue
         const wide = f === 1 && len > 9 && len > longest * .6 && top - p.g > 7.5 // the long back of a block has windows too, only the short ends stay blank
         const sty0 = (f === 1 && !wide) || f === 5 ? st.side : st.front, sty = market && !/siding|machiya|oldconcrete|mansion|bricktile|punched/.test(sty0) ? 'oldconcrete' : sty0, bay = sty === 'mansion' || sty === 'bricktile' ? 3.4 : sty === 'department' ? 4.5 : 3.1, nb = Math.max(1, Math.round(len / bay)), nf = Math.max(1, Math.round((top - y - .3) / st.fh)), u1 = nb / 2, v1 = nf / 2
@@ -205,7 +208,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
   }
   const group = new THREE.Group(); group.name = 'city'
   for (const c of chunks.values()) { for (const [g, mt, cast, rg] of [[c.f.build(), m.facade, true, 0], [c.s.build(), m.shop, false, 600], [c.g.build(), m.solid, true, 400], [c.r.build(), m.solid, true, 0], [c.k.build(), m.sign, false, 650]] as const) { const o = meshOf(g, mt, cast); if (o) group.add(rg ? ranged(o, rg) : o) } }
-  return { group, lamps, roof, roofN: RN, entrances }
+  return { group, lamps, roof, roofN: RN, entrances, fronts }
 }
 interface Rect3 { x: number; z: number; w: number; d: number; r: number }
 export function minRect(l: number[]): Rect3 {

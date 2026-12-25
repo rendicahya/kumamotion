@@ -14,6 +14,8 @@ export class Post {
     const fx = [this.bloom, new ToneMappingEffect({ mode: ToneMappingMode.AGX }), new HueSaturationEffect({ saturation: .24 }), new BrightnessContrastEffect({ contrast: .21, brightness: .012 }), new VignetteEffect({ darkness: .34, offset: .28, blendFunction: BlendFunction.NORMAL })]
     this.composer.addPass(new EffectPass(cam, ...fx)); this.composer.addPass(new EffectPass(cam, new SMAAEffect()))
   }
+  /** Lets the driver compile every surface shader side by side; one after the other on first use takes several seconds. */
+  async warm(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) { const old = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); const done = r.compileAsync(scene, cam); r.setRenderTarget(old); await Promise.race([done, new Promise(o => setTimeout(o, 15000))]) }
   setNight(n: number) { this.bloom.intensity = .45 + n * .5 }
   setSize(w: number, h: number) { this.composer.setSize(w, h) } // hands every pass its size in drawing-buffer pixels
   render(dt: number) { this.composer.render(dt) }

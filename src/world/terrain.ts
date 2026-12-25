@@ -64,7 +64,10 @@ float macro=fbm2(vWP.xz*.09), fine=vn(vWP.xz*3.1);
 vec3 n0,n1; vec3 col; vec3 dn;
 // private ground: worn concrete / gravel tinted by the aerial photo
 float lum=dot(orth,vec3(.3,.5,.2)); vec3 tint=clamp(orth/max(lum,.02),.75,1.3);
-{ col=untile(5.,vWP.xz*.28,n0)*1.05*mix(vec3(1),tint,.6)*mix(.8,1.15,macro); dn=n0; gR=.92; }
+{ col=untile(5.,vWP.xz*.28,n0)*1.05*mix(vec3(1),tint,.6)*mix(.8,1.15,macro); dn=n0; gR=.92;
+ float zn=vn(vWP.xz*.055+11.3), zg=vn(vWP.xz*.047+31.7); vec3 n2; vec3 gv=untile(4.,vWP.xz*.55,n2)*vec3(.98,.97,.95); float cc=smoothstep(.5,.56,zn), gr=smoothstep(.56,.6,zg)*(1.-cc); // some yards are poured concrete, some gravel, with weeds along the edges
+ vec3 cn=vec3(dot(col,vec3(.333)))*vec3(1.5,1.46,1.38); vec2 sl=abs(fract(vWP.xz*mat2(.96,.28,-.28,.96)*.33)-.5); cn*=1.-.22*smoothstep(.488,.496,max(sl.x,sl.y))*(1.-smoothstep(20.,50.,cd)); col=mix(col*vec3(1.12,1.08,1.02),cn,cc); col=mix(col,gv,gr); dn=mix(dn,n2,gr);
+ float wd=.8*smoothstep(.64,.86,vn(vWP.xz*1.9)*.45+vn(vWP.xz*8.7)*.3+prox*.42)*step(.05,prox); if(wd>.01){ vec3 n3; col=mix(col,untile(3.,vWP.xz*.6,n3)*vec3(.8,.92,.6),wd*.85); dn=mix(dn,n3,wd); } }
 if(sand>.01){ vec3 c=untile(4.,vWP.xz*.3,n1)*mix(.85,1.1,macro)*vec3(1.05,1.,.92); col=mix(col,c,sand); dn=mix(dn,n1,sand); }
 if(grass>.01){ vec3 a=untile(3.,vWP.xz*.42,n1); vec3 n2; vec3 b=untile(7.,vWP.xz*.35,n2); float dry=smoothstep(.42,.75,macro+.12*fine); vec3 c=mix(a*vec3(.82,.95,.62),b*vec3(.95,.92,.72),dry*.65)*mix(.8,1.15,fine); c=mix(c,c*clamp(orth/max(vec3(.12),vec3(.16)),.6,1.5),.25); col=mix(col,c,grass); dn=mix(dn,mix(n1,n2,dry*.65),grass); gR=mix(gR,.95,grass); }
 if(lot>.01){ vec3 c=untile(0.,vWP.xz*.33,n1)*.85; col=mix(col,c,lot*(1.-grass)); dn=mix(dn,n1,lot*(1.-grass)); }

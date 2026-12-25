@@ -96,6 +96,8 @@ export class WalkNet {
     run(A.id, A.s, chain[0][0] & 1 ? len(A.id) : 0); chain.forEach(([, l], i) => { if (l.cross) cross.set(p.length / 2 - 1, l.cross); run(l.to, l.rev ? len(l.to) : 0, i === chain.length - 1 ? B.s : l.rev ? 0 : len(l.to)) }); return { p, cross }
   }
   private ck(x: number, z: number) { return Math.floor((x + 1600) / 32) * 128 + Math.floor((z + 1600) / 32) }
+  /** How lively the surroundings are: 1 in the arcades, about .2 in a back lane. */
+  busy(x: number, z: number): number { let a = 0; for (let i = -64; i <= 64; i += 32) for (let j = -64; j <= 64; j += 32) { const c = this.cells.get(this.ck(x + i, z + j)); if (c) for (const [w] of c) a += Math.min(6, this.walks[w].w) } return a }
   sample(x: number, z: number, r0: number, r1: number, R: () => number): [number, number] | null { for (let t = 0; t < 14; t++) { const a = R() * 6.283, d = r0 + Math.sqrt(R()) * (r1 - r0), c = this.cells.get(this.ck(x + Math.cos(a) * d, z + Math.sin(a) * d)); if (!c) continue; const q = c[(R() * c.length) | 0], w = this.walks[q[0]]; if (R() * 6 < w.w) return q } return null }
   linksAt(id: number, end: 0 | 1): WalkLink[] {
     const k = id * 2 + end, c = this.links.get(k); if (c) return c; const w = this.walks[id], n = w.node[end], p = w.path.at(end ? 1e9 : 0), out: WalkLink[] = []

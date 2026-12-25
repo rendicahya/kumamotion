@@ -5,7 +5,7 @@ import { stdMat, U } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
 /** Four leafy sprays, stem at the bottom centre: camphor, ginkgo, zelkova, cherry. Drawn as twigs with leaves so the outline stays ragged. */
-function leafAtlas(): THREE.CanvasTexture {
+function leafAtlas(): THREE.DataTexture {
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S * 2; const g = c.getContext('2d')!, R = rng(4)
   const pal = [[[50, 72, 30], [72, 98, 40], [98, 122, 52], [128, 144, 68]], [[170, 136, 22], [206, 168, 36], [226, 192, 62], [150, 142, 44]], [[92, 104, 44], [134, 122, 50], [158, 118, 52], [122, 88, 42]], [[112, 80, 42], [148, 88, 46], [164, 104, 54], [100, 98, 46]]]
   for (let k = 0; k < 4; k++) {
@@ -26,8 +26,8 @@ function leafAtlas(): THREE.CanvasTexture {
     twig(S / 2, S - 6, -Math.PI / 2, S * .74, 15, 2); g.restore()
   }
   // bleed leaf colour under the transparent texels so that mips do not turn dark at the edges
-  const im = g.getImageData(0, 0, S * 2, S * 2), d = im.data; for (let k = 0; k < 4; k++) { const ox = (k & 1) * S, oy = (k >> 1) * S; let r = 0, gg = 0, b = 0, n = 0; for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] > 200) { r += d[o]; gg += d[o + 1]; b += d[o + 2]; n++ } } r /= n; gg /= n; b /= n; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] < 8) { d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 1 } } } g.putImageData(im, 0, 0)
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; return t
+  const im = g.getImageData(0, 0, S * 2, S * 2), d = im.data; for (let k = 0; k < 4; k++) { const ox = (k & 1) * S, oy = (k >> 1) * S; let r = 0, gg = 0, b = 0, n = 0; for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] > 200) { r += d[o]; gg += d[o + 1]; b += d[o + 2]; n++ } } r /= n; gg /= n; b /= n; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] < 8) { d[o] = r; d[o + 1] = gg; d[o + 2] = b; d[o + 3] = 0 } } }
+  const t = new THREE.DataTexture(new Uint8Array(d.buffer), S * 2, S * 2); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t
 }
 interface Shape { h: number; trunk: number; r: number; blobs: [number, number, number, number, number][] } // blob: x,y,z,rx,ry in unit tree metres
 function shapes(): Shape[] {
