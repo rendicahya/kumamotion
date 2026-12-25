@@ -82,7 +82,7 @@ if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=t.rgb*1.12; float mj=
 if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); vec2 cell=floor(p*.5); float h=h21(cell); vec3 c=t.rgb*mix(vec3(1.25,1.2,1.12),vec3(.95,.82,.72),step(.72,h)); c=mix(c,t.rgb*vec3(.75,.78,.82),step(.9,h)); col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
 // asphalt with patches, wheel polish, oil and gutter
 if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.05,1.,.93),.8)*1.06; c*=.94+.1*fine;
- float crack=1.-smoothstep(.0,.035,abs(fbm2(vWP.xz*.8)-.5)); c*=1.-.32*crack*smoothstep(.45,.6,macro)*(1.-smoothstep(20.,50.,cd));
+ vec2 kp=vWP.xz+.22*vec2(vn(vWP.xz*5.3),vn(vWP.xz*5.3+7.)); float kf=vn(kp*.47)*.6+vn(kp*1.21+3.)*.4, crack=1.-smoothstep(.0,.011+fwidth(kf),abs(kf-.5)); c*=1.-.3*crack*smoothstep(.55,.66,macro)*smoothstep(.35,.6,vn(vWP.xz*.6+5.))*(1.-smoothstep(20.,50.,cd));
  float gut=smoothstep(.42,.38,dc)*smoothstep(-.02,.02,dc)*smoothstep(.4,.8,dr-dc); if(gut>0.){ vec3 n2; vec4 t=M(5.,vWP.xz*.6,n2); c=mix(c,t.rgb*1.0,gut*.85); }
  col=mix(col,c,car); dn=mix(dn,n1*.8,car); gR=mix(gR,.84-.12*macro,car); }
 // tram bed: stone setts in the shared streets, lawn track further west
