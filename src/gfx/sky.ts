@@ -74,7 +74,7 @@ void main(){ vec3 d=normalize(vD); vec3 c=sky(vec3(d.x,max(d.y,0.),d.z),sun,hz);
     this.lastEnv += dt
     if (force || this.lastEnv > 2.5) { this.lastEnv = 0; const rt = this.pm.fromScene(this.envScene, 0, .1, 10); const old = this.envRT; this.envRT = rt; this.scene.environment = rt.texture; old?.dispose() }
     this.exposure = lerp(1.0, 1.55, nk) * lerp(1, 1.25, cl * (1 - nk)) * lerp(1, 1.35, smooth(.3, .02, s.y) * (1 - nk))
-    this.scene.environmentIntensity = lerp(1.22, 1.3, nk); void this.r; void this.q
+    this.scene.environmentIntensity = lerp(1.22, 4.2, nk); void this.r; void this.q
   }
   preRender() { this.dome.position.copy(this.camera.position); this.csm.update(); const n = this.csm.lights.length; this.frame++; if (n === 3) { const l = this.csm.lights[2]; l.shadow.autoUpdate = false; if (this.frame % 3 === 0) l.shadow.needsUpdate = true } }
   resize() { this.csm.updateFrustums() }

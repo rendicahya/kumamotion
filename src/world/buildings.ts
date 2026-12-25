@@ -15,7 +15,7 @@ const CH = 128
 const order: string[] = Array.isArray(facades) ? facades as unknown as string[] : (facades as { order: string[] }).order
 export const F = (n: string) => Math.max(0, order.indexOf(n))
 export type Rect = [number, number, number, number]
-export const SIGN = signs as unknown as { w: number; h: number; shops: number; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; name: Record<string, Rect> }
+export const SIGN = signs as unknown as { w: number; h: number; shops: number; shopF: number[]; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; name: Record<string, Rect> }
 export class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
   p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; a: number[] = []; m: number[] = []; i: number[] = []
   quad(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, uv: Rect, c: RGB, a: [number, number, number, number], m: [number, number]) {
@@ -47,7 +47,7 @@ export class SignGeo { // atlas quads, authored as free-standing oriented rectan
 export interface CityMaterials { facade: THREE.MeshStandardMaterial; shop: THREE.MeshStandardMaterial; sign: THREE.MeshStandardMaterial; solid: THREE.MeshStandardMaterial }
 export const LIT = { uLit: { value: .3 } } // fraction of occupied rooms with lights on
 export async function loadCityMaterials(solid: THREE.MeshStandardMaterial, q: QualityProfile): Promise<CityMaterials> {
-  const o = { w: 512, h: 512, layers: order.length }, sh = { layers: SIGN.shops }
+  const o = { w: 512, h: 512, layers: order.length }, sh = { layers: SIGN.shops, cols: 2 }
   const [fa, fn, fm, sa, sm, st] = await Promise.all([loadArray('tex/fac_a.webp', { ...o, srgb: true }), loadArray('tex/fac_n.webp', o), loadArray('tex/fac_m.webp', o), loadArray('tex/shop_a.webp', { w: 1024, h: 512, ...sh, srgb: true, scale: q.matScale }), loadArray('tex/shop_m.webp', { w: 512, h: 256, ...sh }), loadTex('tex/signs.webp', { srgb: true, aniso: 16 })])
   const room = /* glsl */`
 vec3 roomCol(vec2 cell,vec2 f,vec3 d,float seed,float use,out float lit){ // interior mapping: box room behind the pane
@@ -119,6 +119,11 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
   const chunk = (x: number, z: number) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let c = chunks.get(k); if (!c) chunks.set(k, c = { f: new Quads(), s: new Quads(), g: new Geo(), r: new Geo(), k: new SignGeo() }); return c }
   const { x0: X0, z0: Z0, x1: X1, z1: Z1 } = w.j, rk = 1 / 1.46, RN = Math.ceil((X1 - X0) * rk), RZ = Math.ceil((Z1 - Z0) * rk), roof = new Float32Array(RN * RZ).fill(-999)
   const raster = (l: number[], t: number) => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < l.length; i += 4) { x0 = Math.min(x0, l[i]); x1 = Math.max(x1, l[i]); z0 = Math.min(z0, l[i + 1]); z1 = Math.max(z1, l[i + 1]) } for (let j = Math.max(0, Math.floor((z0 - Z0) * rk)); j <= Math.min(RZ - 1, (z1 - Z0) * rk); j++) for (let i = Math.max(0, Math.floor((x0 - X0) * rk)); i <= Math.min(RN - 1, (x1 - X0) * rk); i++) if (pointInPoly((i + .5) / rk + X0, (j + .5) / rk + Z0, l, 4)) { const k = j * RN + i; if (t > roof[k]) roof[k] = t } }
+  // which shop goes where: market shops around Kokai, a mix elsewhere, and the least used nearby so that no name repeats down a street
+  const DOWN = [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 15, 16, 17, 18, 24, 26, 27, 28, 29, 31, 33, 35], TOWN = [0, 1, 2, 3, 5, 8, 11, 15, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35], KOKAI = [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 35, 3, 15, 1], used: { x: number; z: number; k: number }[] = [], RS = rng(77)
+  const lane: number[][] = []; w.j.edges.forEach((e, i) => { if (w.str(e.n) === '子飼商店街') for (let s = 0; s <= w.paths[i].length; s += 2) lane.push(w.paths[i].at(s)) })
+  const onLane = (x: number, z: number, nx: number, nz: number) => x > 900 && lane.some(o => { const dx = o[0] - x, dz = o[1] - z, d = Math.hypot(dx, dz); return d < 6.5 && (dx * nx + dz * nz) > d * .5 })
+  const shopFor = (x: number, z: number, arcade: boolean, shut = false) => { const set = shut ? [6, 6, 7, 34, 19] : x > 1020 && x < 1290 && z > -790 && z < -540 ? KOKAI : arcade ? DOWN : TOWN; let best = set[0], bs = -1; for (let q = 0; q < 9; q++) { const k = set[Math.floor(RS() * set.length)]; let d = 400; for (let i = used.length - 1; i >= 0; i--) if (used[i].k === k) { const e = Math.hypot(used[i].x - x, used[i].z - z); if (e < d) d = e } const v = d + RS() * 30; if (v > bs) { bs = v; best = k } } used.push({ x, z, k: best }); return best }
   const B = w.j.buildings; let t0 = performance.now()
   for (let bi = 0; bi < B.length; bi++) {
     if (performance.now() - t0 > 40) { await yieldUi(bi / B.length); t0 = performance.now() }
@@ -141,15 +146,20 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
         const j = (i + 1) % n, ax = l[i * 4], az = l[i * 4 + 1], bx = l[j * 4], bz = l[j * 4 + 1], f = l[i * 4 + 2], ys = l[i * 4 + 3] / 100, len = Math.hypot(bx - ax, bz - az); if (len < .08) continue
         if (!ys) col.addSeg({ ax, az, bx, bz, y0: p.g - 2, y1: top })
         if (!f) continue
-        const dx = (bx - ax) / len, dz = (bz - az) / len, nx = dz, nz = -dx, base = ys || p.g - .6, front = f >= 2 && f <= 4, street = front && !ys
+        const dx = (bx - ax) / len, dz = (bz - az) / len, nx = dz, nz = -dx, base = ys || p.g - .6, market = len > 2.4 && !ys && onLane((ax + bx) / 2, (az + bz) / 2, nx, nz), front = (f >= 2 && f <= 4) || market, street = front && !ys
         // seen from outside, left → right runs b → a
         const x0 = bx, z0 = bz, x1 = ax, z1 = az; let y = base
         const shopH = Math.min(4, Math.max(3.1, (top - p.g) / Math.max(1, Math.round((top - p.g) / st.fh)) + .35))
-        if (street && top - p.g > 2.6 && len > 2.4 && (st.shop || f === 4)) {
+        if (street && top - p.g > 2.6 && len > 2.4 && (st.shop || f === 4 || market)) {
           const np = Math.max(1, Math.round(len / 7.4)), ph = Math.min(shopH, top - p.g)
-          for (let k = 0; k < np; k++) { const u0 = k / np, u1 = (k + 1) / np, q = r(), closed = r() < (f === 4 ? .06 : f === 3 ? .12 : .3); const X0 = x0 + (x1 - x0) * u0, Z0 = z0 + (z1 - z0) * u0, X1 = x0 + (x1 - x0) * u1, Z1 = z0 + (z1 - z0) * u1
-            const layer = /鶴屋/.test(name) ? 18 : closed ? (r() < .5 ? 6 : 7) : len / np < 3.6 ? pick([8, 9, 19, 6, 1], q) : f === 2 && q < .16 ? pick([14, 8, 9], q * 6) : pick([0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 15, 16, 17, 18, 1, 2, 3, 8, 4, 16], r())
-            const gy = p.g; C.s.quad(X0, Z0, X1, Z1, gy, gy + ph, nx, nz, [0, 0, 1, 1], st.tint, [layer, seed, closed ? 0 : 1, 0], [len / np, ph])
+          for (let k = 0; k < np; k++) { const u0 = k / np, u1 = (k + 1) / np, q = r(), closed = r() < (f === 4 ? .06 : market ? .16 : f === 3 ? .12 : .3); const X0 = x0 + (x1 - x0) * u0, Z0 = z0 + (z1 - z0) * u0, X1 = x0 + (x1 - x0) * u1, Z1 = z0 + (z1 - z0) * u1
+            const layer = /鶴屋/.test(name) ? 18 : closed ? shopFor(X0, Z0, false, true) : len / np < 3.6 ? pick([8, 9, 19, 6, 1], q) : f === 2 && !market && q < .16 ? pick([14, 8, 9], q * 6) : shopFor(X0, Z0, f === 4)
+            const gy = p.g, fh = SIGN.shopF[layer] / 512, v = 1 - fh, a4: [number, number, number, number] = [layer, seed, closed ? 0 : 1, 0]
+            if (fh && len / np > 2.5) { // the name board stands proud of the wall and throws a shadow on the window
+              const o = .16 + (layer % 3) * .07, e = .04 / (len / np), m2 = (t: number, q: number): [number, number] => [X0 + (X1 - X0) * t + nx * q, Z0 + (Z1 - Z0) * t + nz * q], [ax2, az2] = m2(e, o), [bx2, bz2] = m2(1 - e, o), yb = gy + ph * v, yt = gy + ph, [cx2, cz2] = m2(e, 0), [dx2, dz2] = m2(1 - e, 0), dk: RGB = [.3, .3, .31]
+              C.s.quad(X0, Z0, X1, Z1, gy, yb, nx, nz, [0, 0, 1, v], st.tint, a4, [len / np, ph]); C.s.quad(ax2, az2, bx2, bz2, yb, yt, nx, nz, [0, v, 1, 1], st.tint, a4, [len / np, ph])
+              C.g.quad([cx2, yb, cz2], [dx2, yb, dz2], [bx2, yb, bz2], [ax2, yb, az2], dk, L.metal); C.g.quad([ax2, yt, az2], [bx2, yt, bz2], [dx2, yt, dz2], [cx2, yt, cz2], dk, L.metal); C.g.quad([cx2, yb, cz2], [ax2, yb, az2], [ax2, yt, az2], [cx2, yt, cz2], dk, L.metal); C.g.quad([bx2, yb, bz2], [dx2, yb, dz2], [dx2, yt, dz2], [bx2, yt, bz2], dk, L.metal)
+            } else C.s.quad(X0, Z0, X1, Z1, gy, gy + ph, nx, nz, [0, 0, 1, 1], st.tint, a4, [len / np, ph])
             if (gy > base) C.g.quad([X0, base, Z0], [X1, base, Z1], [X1, gy, Z1], [X0, gy, Z0], [.45, .44, .42], L.concrete)
             const mx = (X0 + X1) / 2 + nx, mz = (Z0 + Z1) / 2 + nz; if (!closed) { lamps.push({ x: mx + nx * 1.5, z: mz + nz * 1.5, r: 8, c: [1, .86, .66], i: f === 4 ? .32 : .5 }); entrances.push({ x: mx + nx * .4, z: mz + nz * .4, nx, nz }) }
             if (!closed && r() < .3 && f !== 4) awning(C.g, X0, Z0, X1, Z1, nx, nz, gy + ph * .77, r) }
@@ -161,7 +171,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
         } else if (street && top - p.g > 5 && len > 4 && len < 11 && f === 2 && r() < .22) { const ph = 3; C.s.quad(x0, z0, x1, z1, p.g, p.g + ph, nx, nz, [0, 0, 1, 1], st.tint, [19, seed, 1, 0], [len, ph]); if (p.g > base) C.g.quad([x0, base, z0], [x1, base, z1], [x1, p.g, z1], [x0, p.g, z0], [.45, .44, .42], L.concrete); y = p.g + ph }
         if (top - y < .1) continue
         const wide = f === 1 && len > 9 && len > longest * .6 && top - p.g > 7.5 // the long back of a block has windows too, only the short ends stay blank
-        const sty = (f === 1 && !wide) || f === 5 ? st.side : st.front, bay = sty === 'mansion' || sty === 'bricktile' ? 3.4 : sty === 'department' ? 4.5 : 3.1, nb = Math.max(1, Math.round(len / bay)), nf = Math.max(1, Math.round((top - y - .3) / st.fh)), u1 = nb / 2, v1 = nf / 2
+        const sty0 = (f === 1 && !wide) || f === 5 ? st.side : st.front, sty = market && !/siding|machiya|oldconcrete|mansion|bricktile|punched/.test(sty0) ? 'oldconcrete' : sty0, bay = sty === 'mansion' || sty === 'bricktile' ? 3.4 : sty === 'department' ? 4.5 : 3.1, nb = Math.max(1, Math.round(len / bay)), nf = Math.max(1, Math.round((top - y - .3) / st.fh)), u1 = nb / 2, v1 = nf / 2
         const lay = len < 1.4 ? F('alcblank') : F(sty); C.f.quad(x0, z0, x1, z1, y, top, nx, nz, [0, 0, len < 1.4 ? len / 7 : u1, v1], st.tint, [lay, seed + i * .013, st.use, 0], [len / (len < 1.4 ? len / 7 : u1), (top - y) / v1])
         if ((sty === 'mansion' || sty === 'bricktile') && i === li && len > 6 && nf > 1 && b.u !== 1) balcony(x0, z0, x1, z1, nx, nz, y, (top - y) / nf, nf, nb, st.tint)
         else if (f === 1 && len > 4 && nf > 1 && r() < .4) for (let k = 0; k < Math.min(nf, 6); k++) if (r() < .6) { const t = .15 + r() * .7; acUnit(C.g, x0 + (x1 - x0) * t + nx * .2, y + k * (top - y) / nf + .5, z0 + (z1 - z0) * t + nz * .2, Math.atan2(nx, nz)) }
