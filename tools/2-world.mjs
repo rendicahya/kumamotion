@@ -116,6 +116,9 @@ const carS = sdf(drive), roadS = sdf(paved); console.log('sdf done')
 
 // =================================================== terrain & water
 const dem = await loadDem(R + '/tiles'); const water = new Uint8Array(NX * NZ); for (let i = 0; i < dem.length; i++) if (isNaN(dem[i])) water[i] = 1
+{ // the reed bed beside the Tsuboi river swallowed the survey's laser: overgrown ground, not a lake, going by the aerial photo
+  const l = [[812, -1955], [848, -1982], [905, -2036], [978, -2094], [1078, -2232], [1122, -2352], [1204, -2352], [1204, -2130], [1060, -2040], [968, -1940], [968, -1880], [870, -1860]]; let n = 0
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const x = (i + .5) * S + X0, z = (j + .5) * S + Z0; if (x < 810 || x > 1206 || z < -2354 || z > -1858 || !water[j * NX + i]) continue; let c = false; for (let a = 0, b = l.length - 1; a < l.length; b = a++) if ((l[a][1] > z) !== (l[b][1] > z) && x < (l[b][0] - l[a][0]) * (z - l[a][1]) / (l[b][1] - l[a][1]) + l[a][0]) c = !c; if (c) { water[j * NX + i] = 0; n++ } } console.log('reed bed, not water', n) }
 const river = new Uint8Array(NX * NZ)
 { // speckle holes are not water
   const seen = new Uint8Array(NX * NZ); for (let i = 0; i < water.length; i++) if (water[i] && !seen[i]) { const st = [i], c = []; seen[i] = 1; while (st.length) { const q = st.pop(); c.push(q); for (const d of [1, -1, NX, -NX]) { const r = q + d; if (r >= 0 && r < NX * NZ && water[r] && !seen[r]) { seen[r] = 1; st.push(r) } } } const mx = c.reduce((a, q) => a + q % NX, 0) / c.length * S + X0, mz = c.reduce((a, q) => a + (q / NX | 0), 0) / c.length * S + Z0; if (c.length < 60 || [[2699, -1404], [2948, -1344]].some(([a, b]) => Math.hypot(a - mx, b - mz) < 12) /* a reed meadow and a car park, going by the aerial photo */) for (const q of c) water[q] = 0; else if (c.length > 2000) for (const q of c) river[q] = 1 }
