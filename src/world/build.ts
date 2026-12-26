@@ -23,6 +23,7 @@ import { buildPunjab, inPunjab, preparePunjab } from './punjab'
 import { buildRail, inRail, prepareRail, type RailOut } from './rail'
 import { buildRoads, buildWater } from './roads'
 import { buildPedLights } from './pedlights'
+import { buildSekidai } from './sekidai'
 import { buildSakurayama, inSakurayama, prepareSakurayama } from './sakurayama'
 import { buildScramble, inScramble } from './scramble'
 import { buildTerrain, loadGround, type Terrain } from './terrain'
@@ -39,10 +40,10 @@ export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (i
   await note('Menyusun Kastil Kumamoto', 'Assembling Kumamoto Castle', .72); scene.add(buildCastle(w, col, solid))
   await note('Mengaspal jalan', 'Paving the streets', .76); scene.add(buildRoads(w, col, solid, mats.sign.map!), buildWater(w))
   const signals = new Signals(w), props = buildProps(w, col, solid, mats.sign, signals); scene.add(props.group); const sakura = buildSakura(w, col, mats); scene.add(sakura.group); const parks = buildParks(w, col, mats, decalMaterial(g)), fuji = buildFujisaki(w, col, mats, decalMaterial(g)); scene.add(parks.group); const kokai = buildKokai(w, col, mats), kuro = buildKurokami(w, col, mats); const marks = buildLandmarks(w, col, mats), scr = buildScramble(w, col, mats, decalMaterial(g)), saku = buildSakurayama(w, col, mats, decalMaterial(g)), ped = buildPedLights(w, col, solid, signals), cars = props.updateSignals; props.updateSignals = s => { cars(s); ped.update(s) }; scene.add(saku.group, scr.group, ped.group, kokai.group, kuro.group, fuji.group, marks.group)
-  const old = buildOldtown(w, col, mats, decalMaterial(g)); scene.add(old.group); const rail = buildRail(w, col, mats, decalMaterial(g)); const tsuboi = buildTsuboi(w, col, mats, decalMaterial(g)); scene.add(rail.group, tsuboi.group); const campus = buildCampus(w, col, mats, decalMaterial(g)), fukuda = buildFukuda(w, col, mats, decalMaterial(g)), punjab = buildPunjab(w, col, mats, decalMaterial(g)); scene.add(campus.group, fukuda.group, punjab.group)
+  const old = buildOldtown(w, col, mats, decalMaterial(g)); scene.add(old.group); const rail = buildRail(w, col, mats, decalMaterial(g)); const tsuboi = buildTsuboi(w, col, mats, decalMaterial(g)); scene.add(rail.group, tsuboi.group); const campus = buildCampus(w, col, mats, decalMaterial(g)), fukuda = buildFukuda(w, col, mats, decalMaterial(g)), punjab = buildPunjab(w, col, mats, decalMaterial(g)); const seki = buildSekidai(w, col, mats, decalMaterial(g)); scene.add(campus.group, fukuda.group, punjab.group, seki.group)
   await note('Memagari halaman', 'Fencing the front yards', .82); scene.add(buildKerbside(w, col, mats, props.stops), buildYards(w, col, mats, city.fronts))
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
-  const lit = light([...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...saku.lamps, ...marks.lamps, ...old.lamps, ...rail.lamps, ...tsuboi.lamps, ...campus.lamps, ...fukuda.lamps, ...punjab.lamps])
+  const lit = light([...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...saku.lamps, ...marks.lamps, ...old.lamps, ...rail.lamps, ...tsuboi.lamps, ...campus.lamps, ...fukuda.lamps, ...punjab.lamps, ...seki.lamps])
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid)); await lit
   props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, ground, rail, solid }
 }

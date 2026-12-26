@@ -20,6 +20,13 @@ const standalone = () => matchMedia('(display-mode: fullscreen),(display-mode: s
 export const isFull = () => !!(document.fullscreenElement ?? (document as FsDocument).webkitFullscreenElement)
 /** iPhones only allow videos to fill the screen; there the game has to be opened from the home screen instead. */
 export const canFull = () => { const e = root as FsElement; return !!(e.requestFullscreen ?? e.webkitRequestFullscreen) }
+type Offer = Event & { prompt(): Promise<{ outcome: string }> }
+const win = (dom ? window : {}) as { installOffer?: Offer | null; earlyTap?: () => void }
+if (win.earlyTap) document.removeEventListener('touchend', win.earlyTap) // from here on goFull does it
+/** The browser offers to install the game. Opened from its own icon it fills the screen in landscape at once, without a tap. */
+export const canInstall = () => touch.on && !!win.installOffer && !standalone()
+export async function install() { const o = win.installOffer; if (!o) return; win.installOffer = null; try { await o.prompt() } catch { /* the offer has expired */ } }
+export const onInstallable = (f: () => void) => { for (const n of ['installoffer', 'appinstalled']) addEventListener(n, () => { if (n === 'appinstalled') win.installOffer = null; f() }) }
 export const needsHomeScreen = () => touch.on && !canFull() && !standalone()
 let busy = false
 /** Fills the screen and holds it in landscape. Browsers only allow this in answer to a tap. */

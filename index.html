@@ -8,6 +8,14 @@
 <meta name="description" content="Game open-world di pusat kota Kumamoto, Jepang — langsung di browser.">
 <meta property="og:title" content="KUMAMOTION"><meta property="og:description" content="Open-world game in downtown Kumamoto, Japan, built from real city data."><meta name="theme-color" content="#0b0c0e">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
+<script>
+/* before the game itself has arrived: keep the browser's offer to install, and let the very first tap already fill the screen in landscape */
+addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.installOffer = e; dispatchEvent(new Event('installoffer')) })
+if (/Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches) {
+  window.earlyTap = function () { var r = document.documentElement.requestFullscreen; if (r && !document.fullscreenElement && !matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches) r.call(document.documentElement, { navigationUI: 'hide' }).then(function () { return screen.orientation.lock('landscape') }).catch(function () {}) }
+  document.addEventListener('touchend', window.earlyTap)
+}
+</script>
 </head>
 <body><div id="app"><canvas id="view"></canvas><div id="ui"></div></div><script type="module" src="/src/main.ts"></script></body>
 </html>
