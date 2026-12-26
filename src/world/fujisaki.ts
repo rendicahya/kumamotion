@@ -12,7 +12,7 @@ import type { World } from './data'
 import type { LampSpot } from './lightmap'
 type P3 = [number, number, number]
 type Tree = World['j']['trees'][number]
-const VERM: RGB = [.63, .125, .09], DEEP: RGB = [.5, .09, .075], COPPER: RGB = [.44, .54, .49], BROWN: RGB = [.5, .37, .31], EDGE: RGB = [.24, .19, .16], WHITE: RGB = [.93, .92, .88], GOLD: RGB = [.8, .62, .24], GREEN: RGB = [.1, .36, .25], IRON: RGB = [.08, .085, .09]
+const VERM: RGB = [.52, .075, .06], DEEP: RGB = [.42, .06, .05], COPPER: RGB = [.44, .54, .49], BROWN: RGB = [.5, .37, .31], EDGE: RGB = [.24, .19, .16], WHITE: RGB = [.93, .92, .88], GOLD: RGB = [.8, .62, .24], GREEN: RGB = [.1, .36, .25], IRON: RGB = [.08, .085, .09]
 const STONE: RGB = [.7, .69, .65], PALE: RGB = [.78, .76, .71], MOSS: RGB = [.36, .36, .32], DARKWOOD: RGB = [.27, .2, .15], STEEL: RGB = [.68, .69, .7]
 const TH = -.0995, C = Math.cos(TH), S = Math.sin(TH), OX = 1040, OZ = -289.3, WEST = TH - Math.PI / 2, SOUTH = TH
 /** Shrine axis → world. */ const W = (e: number, s: number): [number, number] => [OX + e * C + s * S, OZ - e * S + s * C]

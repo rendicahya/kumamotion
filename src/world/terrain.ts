@@ -103,6 +103,7 @@ if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); float g0=dot(t.rgb,vec3(.333))
  col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
 // asphalt with patches, wheel polish, oil and gutter
 if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.97),.88)*.56; c*=.92+.14*fine;
+ { vec2 q=vWP.xz-vec2(174.,431.); float u=dot(q,vec2(-.952,-.306)), v=dot(q,vec2(.306,-.952)); if(u>0.&&u<119.&&abs(v)<8.){ vec4 t=M(1.,vWP.xz*.42,n1); c=vec3(dot(t.rgb,vec3(.333)))*vec3(.86,.62,.54)*mix(.85,1.1,macro); } } // Shiromi-cho street is laid in brown brick
 #ifndef LITE
  vec2 kp=vWP.xz+.22*vec2(vn(vWP.xz*5.3),vn(vWP.xz*5.3+7.)); float kf=vn(kp*.47)*.6+vn(kp*1.21+3.)*.4, crack=1.-smoothstep(.0,.011+fwidth(kf),abs(kf-.5)); c*=1.-.3*crack*smoothstep(.55,.66,macro)*smoothstep(.35,.6,vn(vWP.xz*.6+5.))*(1.-smoothstep(20.,50.,cd));
 #endif

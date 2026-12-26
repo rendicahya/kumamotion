@@ -69,7 +69,7 @@ export function buildWater(w: World): THREE.Mesh {
     key: 'water', wet: 0, normal: `{ vec2 q=vWP.xz; float t=uTime*.35; vec2 e=vec2(.08,0.); 
 #define WH(p) (fbm2((p)*.9+vec2(t,t*.6))*.6+fbm2((p)*2.7-vec2(t*1.3,t*.4))*.3+uRain*.35*vn((p)*9.+t*14.))
  float h0=WH(q),hx=WH(q+e.xy),hz=WH(q+e.yx); float k=.22*(1.-smoothstep(30.,250.,distance(vWP,cameraPosition))*.8); vec3 wn=normalize(vec3((h0-hx)*k/.08*.35,1.,(h0-hz)*k/.08*.35)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`,
-    ao: '{ vec3 V=normalize(cameraPosition-vWP); float fr=.02+.98*pow(1.-max(V.y,0.),5.); reflectedLight.indirectSpecular*=mix(1.6,.75,fr); }',
+    ao: '{ vec3 V=normalize(cameraPosition-vWP); float fr=.02+.98*pow(1.-max(V.y,0.),5.); reflectedLight.indirectSpecular*=mix(1.15,.62,fr); }',
   })
   const o = new THREE.Mesh(g, m); o.receiveShadow = true; o.renderOrder = 1; o.name = 'water'; return o
 }
