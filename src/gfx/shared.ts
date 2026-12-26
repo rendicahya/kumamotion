@@ -13,9 +13,15 @@ export const U = {
 export const NOISE = /* glsl */`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+#ifdef LITE
+float fbm2(vec2 p){return .14+.72*vn(p*1.3);}
+#else
 float fbm2(vec2 p){return vn(p)*.55+vn(p*2.13+7.1)*.29+vn(p*4.37+3.7)*.16;}
+#endif
 `
 let csm: CSM | null = null
+/** Set before any material is made: every shader is then built in its short form, for modest graphics processors. */
+export const look = { lite: false }
 export const setCSM = (c: CSM | null) => { csm = c }
 export interface PatchOpts {
   key: string; uniforms?: Record<string, THREE.IUniform>
@@ -28,7 +34,12 @@ varying vec3 vWP; varying vec3 vWN;
 uniform float uTime,uNight,uWet,uRain,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb; uniform vec4 uGrass;
 ${NOISE}
 uniform vec4 uHL[5],uHD[5]; float wetF,wetK=1.;
-vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<5;i++){ if(uHL[i].w<.01) continue; vec3 d=p-uHL[i].xyz; float L=length(d); if(L>48.) continue; d/=max(L,.01); float c=dot(d,uHD[i].xyz); float k=smoothstep(.86,.985,c)*smoothstep(48.,8.,L)*uHL[i].w/(1.+L*L*.012); s+=k*(.35+.65*max(dot(n,-d),0.)); } return s*vec3(1.,.94,.8); }
+#ifdef LITE
+#define BEAMS 2
+#else
+#define BEAMS 5
+#endif
+vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<BEAMS;i++){ if(uHL[i].w<.01) continue; vec3 d=p-uHL[i].xyz; float L=length(d); if(L>48.) continue; d/=max(L,.01); float c=dot(d,uHD[i].xyz); float k=smoothstep(.86,.985,c)*smoothstep(48.,8.,L)*uHL[i].w/(1.+L*L*.012); s+=k*(.35+.65*max(dot(n,-d),0.)); } return s*vec3(1.,.94,.8); }
 vec3 aerial(vec3 col,vec3 wp){ vec3 d=wp-cameraPosition; float L=length(d); vec3 v=d/max(L,.001);
  float hf=exp(-max(min(wp.y,cameraPosition.y)-20.,0.)*.0016); float f=1.-exp(-pow(L*uFogD*hf,1.15));
  float s=max(dot(v,uSunDir),0.); vec3 fc=mix(uFogCol,uFogSun,pow(s,6.)*.75*(1.-smoothstep(.0,.35,v.y))); return mix(col,fc,clamp(f,0.,1.)); }
@@ -53,9 +64,11 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
  ${wet ? `{ float wt=uWet*${wet.toFixed(2)}*wetK*smoothstep(-.1,.75,vWN.y)*smoothstep(.02,.2,envS.a); float pd=smoothstep(.35,.62,fbm2(vWP.xz*.35)); wetF=wt*smoothstep(.5,.95,vWN.y); diffuseColor.rgb*=1.-.45*wt; roughnessFactor=mix(roughnessFactor,mix(.38,.07,pd),wetF); }` : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
  { float fall=exp(-max(hAG-3.5,0.)*.27)*smoothstep(-6.,-1.,hAG); totalEmissiveRadiance+=diffuseColor.rgb*envS.rgb*uNight*.62*fall*${(o.lamp ?? 1).toFixed(2)}*(.72+.28*vWN.y); if(uNight>.02){ totalEmissiveRadiance+=diffuseColor.rgb*beams(vWP,vWN)*uNight;
- if(wetF>.01){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
+ if(wetF>.01${look.lite ? '&&false' : ''}){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
       .replace('#include <fog_fragment>', `${o.end ?? ''}\n${o.fog === false ? '' : 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);'}\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,60.);`)
+    // rough surfaces reflect a blur that hardly differs from the diffuse sky light: reuse that instead of looking it up
+    if (look.lite) s.fragmentShader = '#define LITE\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', '#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n iblIrradiance+=getIBLIrradiance(geometryNormal); if(material.roughness<.5) radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness); else radiance+=iblIrradiance*RECIPROCAL_PI;\n#endif')
   }
   const k = 'p:' + o.key + (csm ? csm.cascades : 0); m.customProgramCacheKey = () => k
   return m

@@ -24,15 +24,15 @@ export class World {
   readonly decks: Deck[] = []; private over = new Map<number, { b: BridgeRt[]; d: Deck[] }>() // what spans each 16 m cell
   private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
   readonly h: Float32Array; readonly wy: Float32Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
-  splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), half a metre per texel
+  splat!: Uint8Array // carriageway sdf (R), road (G), tram bed (B), half a metre per texel
   splatBmp!: ImageBitmap
   constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
     const n = j.nx, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * j.nz); for (let y = 0; y < j.nz; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
     this.h = dec(height); this.wy = dec(water); this.paths = j.edges.map(e => new Path(e.p))
     this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } }); for (const b of this.bridges) this.span(b.box, c => c.b.push(b))
   }
-  static async load(): Promise<World> {
-    const [j, h, w, s, px] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp'), loadPixels('data/splatA.webp')])
+  static async load(half = false): Promise<World> {
+    const [j, h, w, s, px] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp', half ? 4096 : undefined), loadPixels('data/splatA.webp')])
     const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = px; return wd
   }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
@@ -67,7 +67,7 @@ export class World {
     return g
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }
-  private sdf(c: number, x: number, z: number): number { const J = this.j, m = J.nx * 2, i = clamp(Math.floor((x - J.x0) / J.s * 2), 0, m - 1), j = clamp(Math.floor((z - J.z0) / J.s * 2), 0, J.nz * 2 - 1); return (this.splat[(j * m + i) * 4 + c] - 127.5) / 127.5 * 6 }
+  private sdf(c: number, x: number, z: number): number { const J = this.j, m = J.nx * 2, i = clamp(Math.floor((x - J.x0) / J.s * 2), 0, m - 1), j = clamp(Math.floor((z - J.z0) / J.s * 2), 0, J.nz * 2 - 1); return (this.splat[(j * m + i) * 3 + c] - 127.5) / 127.5 * 6 }
   /** Metres inside (+) / outside (−) the carriageway, clamped to ±6. */
   carriage(x: number, z: number) { return this.sdf(0, x, z) }
   road(x: number, z: number) { return this.sdf(1, x, z) }

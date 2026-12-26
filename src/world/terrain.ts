@@ -1,24 +1,27 @@
 // Ground: 1 m heightfield in LOD chunks with one splat shader for asphalt, pavement, tactile paving, tram bed, grass, castle stone.
 import * as THREE from 'three'
 import { loadArray, loadTex } from '../core/assets'
+import { lean } from '../gfx/release'
 import { stdMat } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
 export interface GroundTextures { matA: THREE.DataArrayTexture; matN: THREE.DataArrayTexture; ortho: THREE.Texture }
-const C = 128 // cells per chunk
+/** Stands in for the relief textures, which the short shaders never read. */
+export const noRelief = () => new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1)
 export async function loadGround(q: QualityProfile): Promise<GroundTextures> {
   const o = { w: 1024, h: 1024, layers: 12, scale: q.matScale }
-  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true }), loadArray('tex/mat_n.webp', o), loadTex('data/ortho.webp', { srgb: true })])
+  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true }), q.lite ? noRelief() : loadArray('tex/mat_n.webp', o), loadTex('data/ortho.webp', { srgb: true, w: q.half ? 4096 : undefined })])
   return { matA, matN, ortho }
 }
-export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<THREE.Group> {
-  const n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
+export interface Terrain { group: THREE.Group; /** builds the finest ground around the camera and lets go of what lies far behind */ update(c: THREE.Vector3): void }
+export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<Terrain> {
+  const C = q.lite ? 192 : 128 /* cells per chunk; larger ones mean fewer draw calls */, n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
   const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true
   const splatB = await loadTex('data/splatB.webp')
   // normals baked from the full-resolution grid so every LOD shades identically
   const nd = new Uint8Array(n * nz * 4)
   for (let j = 0, A = w.h, ny = 2 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
-  const nt = new THREE.DataTexture(nd, n, nz); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true
+  const nt = new THREE.DataTexture(nd, n, nz); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true; nt.onUpdate = () => { (nt.image as { data: Uint8Array | null }).data = null }
   const mat = groundMaterial({ tA: { value: splatA }, tB: { value: splatB }, tN: { value: nt }, tO: { value: g.ortho }, mA: { value: g.matA }, mN: { value: g.matN } })
   const idxFor = (st: number) => { // grid + skirt
     const m = C / st, row = m + 1, idx: number[] = []; const v = (x: number, y: number) => y * row + x
@@ -27,22 +30,27 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
     ring.forEach((r, i) => { const e = (i + 1) % ring.length; idx.push(r, ring[e], base + i, ring[e], base + e, base + i) })
     return { idx: new THREE.BufferAttribute(new Uint16Array(idx), 1), ring, row }
   }
-  const lods = [1, 2, 8].map(st => ({ st, ...idxFor(st) }))
-  for (let cj = 0; cj * C < nz - 1; cj++) for (let ci = 0; ci * C < n - 1; ci++) {
-    const lod = new THREE.LOD(), cx = (ci + .5) * C * S + x0, cz = (cj + .5) * C * S + z0
-    lods.forEach(({ st, idx, ring, row }, li) => {
-      const pos = new Float32Array((row * row + ring.length) * 3); let mn = 1e9, mx = -1e9
-      for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(nz - 1, cj * C + y * st), h = w.h[j * n + i], k = (y * row + x) * 3; pos[k] = (i + .5) * S + x0 - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S + z0 - cz; mn = Math.min(mn, h); mx = Math.max(mx, h) }
-      ring.forEach((r, i) => { const k = (row * row + i) * 3; pos[k] = pos[r * 3]; pos[k + 1] = pos[r * 3 + 1] - (st > 1 ? 1.5 : .6); pos[k + 2] = pos[r * 3 + 2] })
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx)
-      const nn = new Int8Array(pos.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 127; geo.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true))
-      geo.boundingBox = new THREE.Box3(new THREE.Vector3(-C * S / 2, mn - 1.5, -C * S / 2), new THREE.Vector3(C * S / 2, mx, C * S / 2)); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere())
-      const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; me.castShadow = mx - mn > 5 && li < 2; me.matrixAutoUpdate = false
-      lod.addLevel(me, [0, 90, 340][li] * q.lodK, .05)
-    })
-    lod.position.set(cx, 0, cz); lod.updateMatrix(); lod.updateMatrixWorld(true); lod.matrixAutoUpdate = false; lod.children.forEach(c => { c.updateMatrix(); c.updateMatrixWorld(true) }); grp.add(lod)
+  const lods = [1, 2, 8].map(st => ({ st, ...idxFor(st) })), at = q.lite ? [0, 130, 260] : [0, 90 * q.lodK, 340 * q.lodK]
+  const shape = (ci: number, cj: number, li: number) => {
+    const { st, idx, ring, row } = lods[li], cx = (ci + .5) * C * S + x0, cz = (cj + .5) * C * S + z0, pos = new Float32Array((row * row + ring.length) * 3); let mn = 1e9, mx = -1e9
+    for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(nz - 1, cj * C + y * st), h = w.h[j * n + i], k = (y * row + x) * 3; pos[k] = (i + .5) * S + x0 - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S + z0 - cz; if (h < mn) mn = h; if (h > mx) mx = h }
+    ring.forEach((r, i) => { const k = (row * row + i) * 3; pos[k] = pos[r * 3]; pos[k + 1] = pos[r * 3 + 1] - (st > 1 ? 1.5 : .6); pos[k + 2] = pos[r * 3 + 2] })
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx)
+    const nn = new Int8Array(pos.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 127; geo.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true))
+    geo.boundingBox = new THREE.Box3(new THREE.Vector3(-C * S / 2, mn - 1.5, -C * S / 2), new THREE.Vector3(C * S / 2, mx, C * S / 2)); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new THREE.Sphere()); return { geo, rise: mx - mn }
   }
-  return grp
+  // The finest level holds most of the ground's memory and is only ever seen close by, so it is made when the camera comes near.
+  const tiles: { ci: number; cj: number; x: number; z: number; me: THREE.Mesh; rough: THREE.BufferGeometry }[] = []
+  for (let cj = 0; cj * C < nz - 1; cj++) for (let ci = 0; ci * C < n - 1; ci++) {
+    const lod = new THREE.LOD(), x = (ci + .5) * C * S + x0, z = (cj + .5) * C * S + z0, mid = shape(ci, cj, 1), low = shape(ci, cj, 2)
+    ;[mid, mid, low].forEach(({ geo, rise }, li) => { const me = new THREE.Mesh(geo, mat); me.receiveShadow = true; me.castShadow = rise > 5 && li < 2; me.matrixAutoUpdate = false; lod.addLevel(me, at[li], .05); if (!li) tiles.push({ ci, cj, x, z, me, rough: geo }) })
+    lod.position.set(x, 0, z); lod.updateMatrix(); lod.updateMatrixWorld(true); lod.matrixAutoUpdate = false; lod.children.forEach(c => { c.updateMatrix(); c.updateMatrixWorld(true) }); grp.add(lod)
+  }
+  const last = new THREE.Vector3(1e9, 0, 0), need = at[1] * 1.05 + 12
+  return { group: grp, update(c) {
+    if (Math.hypot(c.x - last.x, c.y - last.y, c.z - last.z) < 6) return; last.copy(c)
+    for (const o of tiles) { const d = Math.hypot(o.x - c.x, o.z - c.z), fine = o.me.geometry !== o.rough; if (!fine && d < need) o.me.geometry = lean(shape(o.ci, o.cj, 0).geo); else if (fine && d > need + 260) { o.me.geometry.setIndex(null).dispose(); /* the index is shared with the other tiles */ o.me.geometry = o.rough } }
+  } }
 }
 function groundMaterial(u: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
   return stdMat({ roughness: 1, metalness: 0 }, {
@@ -50,8 +58,13 @@ function groundMaterial(u: Record<string, THREE.IUniform>): THREE.MeshStandardMa
     fPars: /* glsl */`
 uniform sampler2D tA,tB,tN,tO; uniform sampler2DArray mA,mN;
 vec3 gN; float gR;
+#ifdef LITE
+vec4 M(float l,vec2 uv,out vec3 n){ n=vec3(0.,0.,.8); return vec4(texture(mA,vec3(uv,l)).rgb,.8); }
+vec3 untile(float l,vec2 uv,out vec3 n){ return M(l,uv,n).rgb; }
+#else
 vec4 M(float l,vec2 uv,out vec3 n){ vec3 a=texture(mA,vec3(uv,l)).rgb; vec4 q=texture(mN,vec3(uv,l)); n=vec3(q.xy*2.-1.,q.z); return vec4(a,q.z); }
 vec3 untile(float l,vec2 uv,out vec3 n){ vec3 n1,n2; vec4 a=M(l,uv,n1),b=M(l,uv.yx*.37+vec2(.31,.67),n2); float k=smoothstep(.35,.65,vn(uv*.6)); n=mix(n1,n2,k*.8); return mix(a.rgb,b.rgb,k*.8); }
+#endif
 `,
     color: /* glsl */`
 vec2 guv=(vWP.xz-uMap.xy)*uMap.zw; vec3 sA=(texture2D(tA,guv).rgb-.5)*12.; vec3 sB=texture2D(tB,guv).rgb;
@@ -82,7 +95,9 @@ if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=t.rgb*1.12; float mj=
 if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); vec2 cell=floor(p*.5); float h=h21(cell); vec3 c=t.rgb*mix(vec3(1.25,1.2,1.12),vec3(.95,.82,.72),step(.72,h)); c=mix(c,t.rgb*vec3(.75,.78,.82),step(.9,h)); col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
 // asphalt with patches, wheel polish, oil and gutter
 if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.05,1.,.93),.8)*1.06; c*=.94+.1*fine;
+#ifndef LITE
  vec2 kp=vWP.xz+.22*vec2(vn(vWP.xz*5.3),vn(vWP.xz*5.3+7.)); float kf=vn(kp*.47)*.6+vn(kp*1.21+3.)*.4, crack=1.-smoothstep(.0,.011+fwidth(kf),abs(kf-.5)); c*=1.-.3*crack*smoothstep(.55,.66,macro)*smoothstep(.35,.6,vn(vWP.xz*.6+5.))*(1.-smoothstep(20.,50.,cd));
+#endif
  float gut=smoothstep(.42,.38,dc)*smoothstep(-.02,.02,dc)*smoothstep(.4,.8,dr-dc); if(gut>0.){ vec3 n2; vec4 t=M(5.,vWP.xz*.6,n2); c=mix(c,t.rgb*1.0,gut*.85); }
  col=mix(col,c,car); dn=mix(dn,n1*.8,car); gR=mix(gR,.84-.12*macro,car); }
 // tram bed: stone setts in the shared streets, lawn track further west

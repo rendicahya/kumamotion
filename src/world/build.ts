@@ -20,15 +20,15 @@ import { buildRoads, buildWater } from './roads'
 import { buildPedLights } from './pedlights'
 import { buildSakurayama, inSakurayama, prepareSakurayama } from './sakurayama'
 import { buildScramble, inScramble } from './scramble'
-import { buildTerrain, loadGround } from './terrain'
+import { buildTerrain, loadGround, type Terrain } from './terrain'
 import { buildSakura, inSakura, prepareSakura } from './sakura'
 import { Trees } from './trees'
 import { buildYards } from './yards'
-export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; solid: THREE.MeshStandardMaterial }
+export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; ground: Terrain; solid: THREE.MeshStandardMaterial }
 export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (id: string, en: string, f: number) => Promise<void>): Promise<Built> {
   await note('Mengunduh data kota', 'Downloading city data', .05)
-  const [w, g] = await Promise.all([World.load(), loadGround(q)]); const solid = solidMaterial(g), loading = loadCityMaterials(solid, q), col = new Collider(); prepareSakura(w); prepareFujisaki(w); prepareSakurayama(w); loading.catch(() => { /* reported below */ })
-  await note('Membentuk permukaan tanah', 'Shaping the terrain', .4); scene.add(await buildTerrain(w, g, q))
+  const [w, g] = await Promise.all([World.load(q.half), loadGround(q)]); const solid = solidMaterial(g), loading = loadCityMaterials(solid, q), col = new Collider(); prepareSakura(w); prepareFujisaki(w); prepareSakurayama(w); loading.catch(() => { /* reported below */ })
+  await note('Membentuk permukaan tanah', 'Shaping the terrain', .4); const ground = await buildTerrain(w, g, q); scene.add(ground.group)
   await note('Membangun gedung', 'Raising the buildings', .5); const mats = await loading, city = await buildCity(w, col, mats, (n, x, z, b) => inCastle(n, x, z, b) || inSakura(x, z) || inPark(x, z) || inKurokami(n, x, z, b) || inFujisaki(x, z) || inSakurayama(x, z) || inScramble(n) || inLandmark(n, b), f => note('Membangun gedung', 'Raising the buildings', .5 + f * .2)); scene.add(city.group); const light = startLightMap(w, city.roof, city.roofN)
   await note('Menyusun Kastil Kumamoto', 'Assembling Kumamoto Castle', .72); scene.add(buildCastle(w, col, solid))
   await note('Mengaspal jalan', 'Paving the streets', .76); scene.add(buildRoads(w, col, solid, mats.sign.map!), buildWater(w))
@@ -37,5 +37,5 @@ export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (i
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
   const lit = light([...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...saku.lamps, ...marks.lamps])
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid)); await lit
-  props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, solid }
+  props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, ground, solid }
 }

@@ -65,10 +65,10 @@ function make(g: GroundTextures, extra: THREE.MeshStandardMaterialParameters = {
   return stdMat({ vertexColors: true, roughness: 1, ...extra }, {
     key: 'solid', uniforms: { mA: { value: g.matA }, mN: { value: g.matN }, tO: { value: g.ortho } },
     vPars: 'attribute float aL; varying float vL; varying vec2 vU;', vBegin: 'vL=aL; vU=uv;',
-    fPars: 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;',
+    fPars: 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;\n#ifdef LITE\n#define REL(p) vec4(.5,.5,.85,0.)\n#else\n#define REL(p) texture(mN,p)\n#endif\n',
     color: /* glsl */`
 int L=int(vL+.5); vec3 vc=pow(diffuseColor.rgb,vec3(2.2)); sN=vec3(0.,0.,1.); sR=.7; sM=0.; sG=0.; vec3 col=vc; float cdS=distance(vWP,cameraPosition);
-if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=texture(mN,vec3(uv,ly)); float mean=L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
+if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=REL(vec3(uv,ly)); float mean=L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
  col=vc*clamp(t/mean,.25,2.2); sN=vec3(q.xy*2.-1.,1.); sN.y=-sN.y; sR=q.z; if(L==14){ vec3 o=texture2D(tO,(vWP.xz-uMap.xy)*uMap.zw).rgb; o=mix(vec3(.21,.21,.205),o,smoothstep(.03,.17,dot(o,vec3(.3,.6,.1)))); col=o*1.25*clamp(t/mean,.5,1.5); sR=.9; } }
 if(L==13){ sR=.38; sM=.75; } if(L==15){ sG=1.; } if(L==16){ sR=.32; } if(L==17){ sR=.06; sM=.4; }
 if(L==18){ // English bond: a course of stretchers, a course of headers
@@ -76,11 +76,15 @@ if(L==18){ // English bond: a course of stretchers, a course of headers
 if(L==19){ // hollow concrete blocks, streaked by rain from the top
  vec2 S=vec2(.4,.2),q=vU/S; float row=floor(q.y); q.x+=mod(row,2.)*.5; vec2 id=vec2(floor(q.x),row),f=fract(q),fw=max(fwidth(vU)/S,vec2(1e-4)),m=vec2(.014,.03); vec2 e=smoothstep(m-fw,m+fw,f)*(1.-smoothstep(1.-m-fw,1.-m+fw,f)); float br=mix(e.x*e.y,.92,smoothstep(.2,.8,max(fw.x,fw.y))); col=vc*mix(.62,1.,br)*(.9+.16*h21(id*.37+1.7))*(.82+.36*vn(vU*71.)); float st=vn(vec2(vU.x*4.,vWP.y*.7)); col*=1.-.3*smoothstep(.5,.9,st); col=mix(col,col*vec3(.72,.8,.6),smoothstep(.35,.0,hAG)*.6); sR=.93; }
 if(L==20){ // clipped evergreen hedge
- vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=texture(mN,vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; }
+ vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=REL(vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; }
 if(L!=15&&L!=17) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=sR;',
-    normal: `metalnessFactor=sM; { float k=.8*(1.-smoothstep(15.,70.,cdS)); if(k>.01&&(L>0&&L<13||L==20)){ vec3 dp1=dFdx(vWP),dp2=dFdy(vWP); vec2 d1=dFdx(vU),d2=dFdy(vU); vec3 N=normalize(vWN); vec3 T=dp1*d2.y-dp2*d1.y; T=T-N*dot(N,T); float tl=length(T); if(tl>1e-9){ T/=tl; vec3 B=cross(N,T); vec3 wn=normalize(N+(T*sN.x+B*sN.y)*k); normal=normalize((viewMatrix*vec4(wn,0.)).xyz)*(gl_FrontFacing?1.:-1.); } } }`,
+    normal: `metalnessFactor=sM;
+#ifndef LITE
+ { float k=.8*(1.-smoothstep(15.,70.,cdS)); if(k>.01&&(L>0&&L<13||L==20)){ vec3 dp1=dFdx(vWP),dp2=dFdy(vWP); vec2 d1=dFdx(vU),d2=dFdy(vU); vec3 N=normalize(vWN); vec3 T=dp1*d2.y-dp2*d1.y; T=T-N*dot(N,T); float tl=length(T); if(tl>1e-9){ T/=tl; vec3 B=cross(N,T); vec3 wn=normalize(N+(T*sN.x+B*sN.y)*k); normal=normalize((viewMatrix*vec4(wn,0.)).xyz)*(gl_FrontFacing?1.:-1.); } } }
+#endif
+`,
     emissive: 'totalEmissiveRadiance+=sG*vc*mix(.55,2.2,uNight); { float fl=smoothstep(62.,24.,distance(vWP.xz,vec2(-117.,-45.)))*smoothstep(44.,47.,vWP.y)*uNight; totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.62)*fl*(.75-.35*vWN.y); }',
   })
 }

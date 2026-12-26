@@ -1,4 +1,5 @@
 import { SEASONS, daylight, season } from '../src/core/season'
+import { suggest } from '../src/core/settings'
 import { describe, expect, it } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
 import { Body, SPECS, carVsCar } from '../src/sim/carphys'
@@ -23,5 +24,14 @@ describe('seasons', () => {
     const len = (k: keyof typeof SEASONS) => { season.now = k; const [up, down] = daylight(); return down - up }
     const [a, b, c, d] = [len('spring'), len('summer'), len('autumn'), len('winter')]; season.now = 'autumn'
     expect(b).toBeGreaterThan(a); expect(a).toBeGreaterThan(c); expect(c).toBeGreaterThan(d); expect(b).toBeLessThan(14.5); expect(d).toBeGreaterThan(9.8)
+  })
+})
+describe('first graphics setting', () => {
+  it('starts modest graphics processors on a light setting and leaves strong ones alone', () => {
+    const A = (n: string) => `ANGLE (Vendor, ${n} (0x00003EA0) Direct3D11 vs_5_0 ps_5_0, D3D11)`
+    for (const n of ['Intel(R) UHD Graphics 620', 'Intel(R) HD Graphics 4000', 'NVIDIA GeForce GT 710', 'NVIDIA GeForce 940MX', 'AMD Radeon(TM) R5 Graphics', 'Microsoft Basic Render Driver']) expect(suggest(A(n)), n).toBe('lite')
+    for (const n of ['Intel(R) Iris(R) Xe Graphics', 'NVIDIA GeForce MX350', 'AMD Radeon(TM) Graphics', 'AMD Radeon(TM) Vega 8 Graphics']) expect(suggest(A(n)), n).toBe('low')
+    for (const n of ['NVIDIA GeForce RTX 3060', 'NVIDIA GeForce GTX 1060', 'NVIDIA GeForce GTX 980', 'AMD Radeon RX 580', 'Apple M2']) expect(suggest(A(n)), n).toBe('high')
+    expect(suggest('', 2)).toBe('lite'); expect(suggest('', 4)).toBe('low'); expect(suggest('')).toBe('high')
   })
 })

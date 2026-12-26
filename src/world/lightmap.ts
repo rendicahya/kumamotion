@@ -10,7 +10,7 @@ export function startLightMap(w: World, roof: Float32Array, RN: number): (lamps:
   k.postMessage({ h: w.h, nx, nz, s, box: [X0, Z0, X1, Z1], roof, RN })
   return async lamps => {
     k.postMessage({ lamps }); const o = await out; k.terminate()
-    const t = new THREE.DataTexture(o.lamp, o.M, o.MZ, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uMap.value.set(X0, Z0, 1 / (X1 - X0), 1 / (Z1 - Z0))
+    const t = new THREE.DataTexture(o.lamp, o.M, o.MZ, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: Uint16Array | null }).data = null }; U.uLamp.value = t; U.uMap.value.set(X0, Z0, 1 / (X1 - X0), 1 / (Z1 - Z0))
     const h = new THREE.DataTexture(o.hgt, o.HN, o.HZ, THREE.RedFormat, THREE.HalfFloatType); h.minFilter = h.magFilter = THREE.LinearFilter; h.needsUpdate = true; U.uHgt.value = h
   }
 }
