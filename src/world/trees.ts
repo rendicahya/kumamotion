@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { rng } from '../core/mathx'
 import { def, season } from '../core/season'
-import { stdMat, U } from '../gfx/shared'
+import { look, stdMat, U } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
 /** Tree kinds: 0 camphor, 1 ginkgo, 2 zelkova, 3 cherry, 4 and 5 clipped black pine (upright, leaning), 6 wisteria on a trellis. The atlas has one leafy spray each, both pines sharing one. */
@@ -38,8 +38,12 @@ function leafAtlas(): THREE.DataTexture {
     twig(S / 2, S - 6, -Math.PI / 2, S * .74, 15, 2); g.restore()
   }
   // bleed leaf colour under the transparent texels so that mips do not turn dark at the edges
-  const im = g.getImageData(0, 0, S * 2, S * ROWS), d = im.data; for (let k = 0; k < 6; k++) { const ox = (k & 1) * S, oy = (k >> 1) * S; let r = 0, gg = 0, b = 0, n = 0; for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] > 200) { r += d[o]; gg += d[o + 1]; b += d[o + 2]; n++ } } n ||= 1; r /= n; gg /= n; b /= n; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] < 110) { d[o] = r; d[o + 1] = gg; d[o + 2] = b; if (d[o + 3] < 8) d[o + 3] = 0 } } }
-  const t = new THREE.DataTexture(new Uint8Array(d.buffer), S * 2, S * ROWS); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t
+  return bleed(look.lite ? shrink(c) : c)
+}
+const shrink = (c: HTMLCanvasElement) => { const o = document.createElement('canvas'); o.width = c.width / 2; o.height = c.height / 2; const g = o.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, o.width, o.height); c.width = 0; return o }
+function bleed(c: HTMLCanvasElement): THREE.DataTexture {
+  const S = c.width / 2, d = c.getContext('2d')!.getImageData(0, 0, S * 2, S * ROWS).data; for (let k = 0; k < 6; k++) { const ox = (k & 1) * S, oy = (k >> 1) * S; let r = 0, gg = 0, b = 0, n = 0; for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] > 200) { r += d[o]; gg += d[o + 1]; b += d[o + 2]; n++ } } n ||= 1; r /= n; gg /= n; b /= n; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const o = ((oy + y) * S * 2 + ox + x) * 4; if (d[o + 3] < 110) { d[o] = r; d[o + 1] = gg; d[o + 2] = b; if (d[o + 3] < 8) d[o + 3] = 0 } } }
+  const t = new THREE.DataTexture(new Uint8Array(d.buffer), S * 2, S * ROWS); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: Uint8Array | null }).data = null }; return t
 }
 interface Shape { h: number; trunk: number; r: number; blobs: [number, number, number, number, number][]; /** trunk line of a trained tree: x,y,z */ spine?: [number, number, number][] } // blob: x,y,z,rx,ry in unit tree metres
 function shapes(): Shape[] {

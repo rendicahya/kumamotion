@@ -50,7 +50,7 @@ export interface CityMaterials { facade: THREE.MeshStandardMaterial; shop: THREE
 export const LIT = { uLit: { value: .3 } } // fraction of occupied rooms with lights on
 export async function loadCityMaterials(solid: THREE.MeshStandardMaterial, q: QualityProfile): Promise<CityMaterials> {
   const o = { w: 512, h: 512, layers: order.length }, sh = { layers: SIGN.shops, cols: 2 }
-  const [fa, fn, fm, sa, sm, st] = await Promise.all([loadArray('tex/fac_a.webp', { ...o, srgb: true }), q.lite ? noRelief() : loadArray('tex/fac_n.webp', o), loadArray('tex/fac_m.webp', o), loadArray('tex/shop_a.webp', { w: 1024, h: 512, ...sh, srgb: true, scale: q.matScale }), loadArray('tex/shop_m.webp', { w: 512, h: 256, ...sh }), loadTex('tex/signs.webp', { srgb: true, aniso: 16 })])
+  const [fa, fn, fm, sa, sm, st] = await Promise.all([loadArray('tex/fac_a.webp', { ...o, srgb: true }), q.lite ? noRelief() : loadArray('tex/fac_n.webp', o), loadArray('tex/fac_m.webp', o), loadArray('tex/shop_a.webp', { w: 1024, h: 512, ...sh, srgb: true, scale: q.matScale, half: q.half }), loadArray('tex/shop_m.webp', { w: 512, h: 256, ...sh }), loadTex(q.lite ? 'lite/signs.webp' : 'tex/signs.webp', { srgb: true, aniso: 16 })])
   const room = /* glsl */`
 vec3 roomCol(vec2 cell,vec2 f,vec3 d,float seed,float use,out float lit){ // interior mapping: box room behind the pane
  float h=h21(cell+seed*17.3),h2=h21(cell*1.7+seed*3.1); float pl=use<.5?uLit:use<1.5?uLit*.85+.05:uLit*.55; lit=step(h,pl*uNight+.02);
@@ -73,7 +73,7 @@ vec3 a=texture(fA,vec3(uv,ly)).rgb; float glass=smoothstep(.72,.9,mk.r), wall=1.
 vec3 tint=pow(diffuseColor.rgb,vec3(2.2)); vec3 col=a*mix(vec3(1.),tint,wall); col*=.84+.24*fbm2(vWP.xz*.23+vec2(vWP.y*.11,vF.y*9.)); col*=1.-.22*smoothstep(3.,.0,hAG)*vn(vWP.xz*1.3+vWP.y);
 fTn=vec3(q.xy*2.-1.,1.); fR=q.z; fE=vec3(0.); fG=glass;
 if(glass>.01){ vec2 cu=vec2(uv.x,-uv.y)*2.; vec2 cell=floor(cu),f=fract(cu); vec2 sz=vM*.5; float seed=vF.y; float h=h21(cell+seed*17.3),h2=h21(cell*1.7+seed*31.1);
- vec3 rd=vec3(dot(V,fT)/sz.x,V.y/sz.y,max(-dot(V,N0),.05)/(3.2+3.*h2)); vec3 tt=vec3(((rd.x>0.?1.:0.)-f.x)/(abs(rd.x)<1e-4?1e-4:rd.x),((rd.y>0.?1.:0.)-f.y)/(abs(rd.y)<1e-4?1e-4:rd.y),1./rd.z); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=vec3(f,0.)+rd*tm;
+ vec3 rd=vec3(dot(V,fT)/sz.x,V.y/sz.y,max(-dot(V,N0),.05)/(3.2+3.*h2)); vec3 tt=vec3((rd.x>0.?1.-f.x:f.x)/max(abs(rd.x),1e-4),(rd.y>0.?1.-f.y:f.y)/max(abs(rd.y),1e-4),1./rd.z); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=vec3(f,0.)+rd*tm;
  vec3 wc=mix(vec3(.62,.58,.5),vec3(.5,.55,.6),h2)*(.7+.5*h); vec3 rc; if(tm==tt.y) rc=rd.y>0.?vec3(.75):vec3(.28,.22,.17); else if(tm==tt.z){ rc=wc; float fu=step(hp.y,.32+.25*h21(vec2(floor(hp.x*4.),h*50.))); rc=mix(rc,vec3(.2,.17,.14)*(.5+h21(vec2(floor(hp.x*4.),h2*90.))*1.4),fu); } else rc=wc*.82;
  float use=vF.z; float pl=use<.5?uLit:use<1.5?min(1.,uLit*1.1+.04):use<2.5?uLit*.6:uLit*.35; float lit=step(h,pl)*uNight; vec3 lc=use<.5?mix(vec3(1.,.72,.42),vec3(.95,.93,.85),step(.62,h2)):mix(vec3(.86,.95,1.),vec3(1.,.9,.74),step(.7,h2));
  float cur=step(use<1.5&&use>.5?.72:.42,h21(cell*2.3+seed*7.)); vec3 cc=mix(vec3(.72,.7,.64),vec3(.6,.55,.5)*(.7+.6*vec3(h2,h,.5)),step(.7,h2))*(.86+.14*sin(f.x*90.));

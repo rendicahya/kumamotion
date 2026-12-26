@@ -43,3 +43,10 @@ describe('audible pedestrian signals', () => {
   })
 })
 describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(w.live(s.at[0], s.at[1], 20)).toBe(true) }) })
+describe('files for the light settings', () => {
+  it('has a half-size copy of every image they replace', async () => {
+    const sharp = (await import('sharp')).default, size = async (f: string) => { const m = await sharp(`public/${f}`, { limitInputPixels: false }).metadata(); return [m.width, m.height] }
+    for (const f of ['data/splatA', 'tex/mat_a', 'tex/shop_a', 'tex/avatars', 'tex/signs', 'tex/veh']) { const [a, b] = [await size(f + '.webp'), await size(f.replace(/^\w+/, 'lite') + '.webp')]; expect(b, f).toEqual(a.map(v => v / 2)) }
+    expect((await size('lite/splatA.webp'))[0]).toBe(w.j.nx)
+  })
+})

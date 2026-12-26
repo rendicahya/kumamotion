@@ -10,18 +10,18 @@ export interface GroundTextures { matA: THREE.DataArrayTexture; matN: THREE.Data
 export const noRelief = () => new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1)
 export async function loadGround(q: QualityProfile): Promise<GroundTextures> {
   const o = { w: 1024, h: 1024, layers: 12, scale: q.matScale }
-  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true }), q.lite ? noRelief() : loadArray('tex/mat_n.webp', o), loadTex('data/ortho.webp', { srgb: true, w: q.half ? 4096 : undefined })])
+  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true, half: q.half }), q.lite ? noRelief() : loadArray('tex/mat_n.webp', o), loadTex(q.half ? 'lite/ortho.webp' : 'data/ortho.webp', { srgb: true })])
   return { matA, matN, ortho }
 }
 export interface Terrain { group: THREE.Group; /** builds the finest ground around the camera and lets go of what lies far behind */ update(c: THREE.Vector3): void }
 export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<Terrain> {
   const C = q.lite ? 192 : 128 /* cells per chunk; larger ones mean fewer draw calls */, n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
-  const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true
+  const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true; splatA.onUpdate = () => w.splatBmp.close()
   const splatB = await loadTex('data/splatB.webp')
   // normals baked from the full-resolution grid so every LOD shades identically
-  const nd = new Uint8Array(n * nz * 4)
-  for (let j = 0, A = w.h, ny = 2 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
-  const nt = new THREE.DataTexture(nd, n, nz); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true; nt.onUpdate = () => { (nt.image as { data: Uint8Array | null }).data = null }
+  const nd = new Uint8Array(n * nz * 2)
+  for (let j = 0, A = w.h, ny = 200 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 2] = 127.5 + dx / L * 127.5; nd[k * 2 + 1] = 127.5 + dz / L * 127.5 }
+  const nt = new THREE.DataTexture(nd, n, nz, THREE.RGFormat); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true; nt.onUpdate = () => { (nt.image as { data: Uint8Array | null }).data = null }
   const mat = groundMaterial({ tA: { value: splatA }, tB: { value: splatB }, tN: { value: nt }, tO: { value: g.ortho }, mA: { value: g.matA }, mN: { value: g.matN } })
   const idxFor = (st: number) => { // grid + skirt
     const m = C / st, row = m + 1, idx: number[] = []; const v = (x: number, y: number) => y * row + x
@@ -33,7 +33,7 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
   const lods = [1, 2, 8].map(st => ({ st, ...idxFor(st) })), at = q.lite ? [0, 130, 260] : [0, 90 * q.lodK, 340 * q.lodK]
   const shape = (ci: number, cj: number, li: number) => {
     const { st, idx, ring, row } = lods[li], cx = (ci + .5) * C * S + x0, cz = (cj + .5) * C * S + z0, pos = new Float32Array((row * row + ring.length) * 3); let mn = 1e9, mx = -1e9
-    for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(nz - 1, cj * C + y * st), h = w.h[j * n + i], k = (y * row + x) * 3; pos[k] = (i + .5) * S + x0 - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S + z0 - cz; if (h < mn) mn = h; if (h > mx) mx = h }
+    for (let y = 0; y < row; y++) for (let x = 0; x < row; x++) { const i = Math.min(n - 1, ci * C + x * st), j = Math.min(nz - 1, cj * C + y * st), h = w.h[j * n + i] / 100, k = (y * row + x) * 3; pos[k] = (i + .5) * S + x0 - cx; pos[k + 1] = h; pos[k + 2] = (j + .5) * S + z0 - cz; if (h < mn) mn = h; if (h > mx) mx = h }
     ring.forEach((r, i) => { const k = (row * row + i) * 3; pos[k] = pos[r * 3]; pos[k + 1] = pos[r * 3 + 1] - (st > 1 ? 1.5 : .6); pos[k + 2] = pos[r * 3 + 2] })
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setIndex(idx)
     const nn = new Int8Array(pos.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 127; geo.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true))

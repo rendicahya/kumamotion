@@ -2,7 +2,7 @@
 
 An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta. You can walk the whole way. No server, no install.
 
-**Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 36 MB to load)
+**Play: https://rendicahya.github.io/kumamotion/** (any current browser with WebGL 2, on a computer, phone or tablet; about 41 MB to load once, 24 MB on the lightest setting)
 
 ![Kumamoto Castle](docs/castle.jpg)
 ![Shimotōri arcade](docs/shimotori.jpg)
@@ -13,7 +13,7 @@ An open-world game in the browser, set in the real centre of Kumamoto, Japan: T�
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
 - **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day, weather and season (cherry blossom at the castle, cicadas in summer, ginkgo gold, bare winter branches), take one of eight guided walks, sit on benches, ride the tram or a bicycle, read short notes about real places, and save photos.
 - **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 15-stop stamp rally of landmarks; a police system without guns.
-- Indonesian and English interface. Keyboard and mouse, or a gamepad.
+- Indonesian and English interface. Keyboard and mouse, a gamepad, or on-screen controls: on a phone the game opens in landscape and fills the screen at the first tap. (iPhones only allow that for apps on the home screen: Share, Add to Home Screen.)
 
 Shops, brands, characters and story are fictional. Only public street and landmark names are real.
 
@@ -30,6 +30,8 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | M, C, V, Esc | Map with GPS, camera, look back, pause |
 | N, X | Small map (stroll mode), save a photo |
 
+On a touch screen: left thumb to walk or steer (push far forward to run), drag on the right to look, pinch to zoom, and buttons for everything else; the line that says what can be done here is a button too.
+
 ## Development
 
 ```
@@ -40,7 +42,7 @@ npm test           # also checks the shipped city data
 npm run build
 ```
 
-Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds the data pipeline that turns the sources below into `public/data` and `public/tex`; it is not needed to run or build the game.
+Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds the data pipeline that turns the sources below into `public/data` and `public/tex`, and the half-size copies for the lightest setting in `public/lite` (`node tools/9-lite.mjs`); it is not needed to run or build the game.
 
 ## Data and licences
 

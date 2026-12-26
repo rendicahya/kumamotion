@@ -32,7 +32,7 @@ export function prepareFujisaki(w: World): void {
   const i0 = Math.floor((960 - x0) / st), i1 = Math.ceil((1130 - x0) / st), j0 = Math.floor((-350 - z0) / st), j1 = Math.ceil((-230 - z0) / st)
   for (let j = Math.max(0, j0); j < Math.min(nz, j1); j++) for (let i = Math.max(0, i0); i < Math.min(nx, i1); i++) {
     const [e, s] = E((i + .5) * st + x0, (j + .5) * st + z0), k = j * nx + i, side = Math.max(-19 - s, s - 18, 0)
-    if (e > -.6) { const f = 1 - sm(Math.max(side / 5, (e - 71) / 6)); w.h[k] += (COURT - w.h[k]) * f } else if (e > -31) { const f = (1 - sm(side / 5)) * sm((e + 31) / 6); w.h[k] += (FORE - w.h[k]) * f }
+    if (e > -.6) { const f = 1 - sm(Math.max(side / 5, (e - 71) / 6)); w.h[k] += Math.round((COURT * 100 - w.h[k]) * f) } else if (e > -31) { const f = (1 - sm(side / 5)) * sm((e + 31) / 6); w.h[k] += Math.round((FORE * 100 - w.h[k]) * f) }
   }
   const inCourt = (q: number[]) => { const [e, s] = E(q[0], q[1]); return !(e > -36 && e < 74 && s > -20 && s < 20) && !(e > -80 && e < -36 && s > 11.5 && s < 45) }; w.j.props.bike = w.j.props.bike.filter(inCourt); w.j.props.vend = w.j.props.vend.filter(inCourt)
   const T = w.j.trees; for (let i = T.length - 1; i >= 0; i--) { const [e, s] = E(T[i][0], T[i][1]); if ((e > -37 && e < 74 && s > -20 && s < 20) || (e > 2 && e < 28 && s > 22 && s < 37) || (e > -6 && e < 30 && s > -34 && s <= -20) || (e > 30 && e < 86 && s > -33 && s < -23) || (e > -80 && e < -36 && s > 11.5 && s < 45)) T.splice(i, 1) }

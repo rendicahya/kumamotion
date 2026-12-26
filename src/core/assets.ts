@@ -1,6 +1,6 @@
 // Asset loading: data files kept in the browser's cache storage, gz binaries (served raw by GitHub Pages) and image → texture helpers.
 import * as THREE from 'three'
-import type { Cut } from './image.worker'
+import { pixels, type Cut } from './pixels'
 export const BASE = import.meta.env.BASE_URL
 /** File → content hash and size, filled in at build time; empty while developing. */
 declare const __ASSETS__: Record<string, [string, number]>
@@ -32,8 +32,10 @@ async function get(url: string): Promise<Blob> {
 }
 const pending = new Map<string, Promise<Blob>>()
 const pull = (url: string) => { let p = pending.get(url); if (!p) { p = get(url); p.catch(() => pending.delete(url)); pending.set(url, p) } return p }
+/** Files that the chosen graphics setting has no use for. */
+export const unused = (half: boolean, lite: boolean) => [...(half ? ['data/splatA.webp', 'data/ortho.webp', 'tex/mat_a.webp', 'tex/shop_a.webp', 'tex/avatars.webp'] : Object.keys(LIST).filter(u => u.startsWith('lite/'))), ...(lite ? ['tex/signs.webp', 'tex/veh.webp', 'tex/mat_n.webp', 'tex/fac_n.webp'] : half ? ['lite/signs.webp', 'lite/veh.webp'] : [])]
 /** Asks for every data file straight away, the ones the city is built from first, instead of one stage at a time. */
-export function prefetch(skip: string[] = []) { for (const u of skip) all -= LIST[u]?.[1] ?? 0; for (const u of ['data/world.bin', 'data/height.bin', 'data/water.bin', 'data/splatA.webp']) void pull(u); for (const u of Object.keys(LIST)) if (!skip.includes(u)) void pull(u) }
+export function prefetch(skip: string[] = []) { for (const u of skip) all -= LIST[u]?.[1] ?? 0; for (const u of ['data/world.bin', 'data/height.bin', 'data/water.bin', 'data/splatA.webp', 'lite/splatA.webp']) if (!skip.includes(u)) void pull(u); for (const u of Object.keys(LIST)) if (!skip.includes(u)) void pull(u) }
 /** Once the game runs: lets go of the raw files and drops stored ones that a newer release has replaced. */
 export async function tidy() { pending.clear(); const c = await shelf; if (!c) return; try { const keep = new Set(Object.keys(LIST).map(u => new URL(keyOf(u), location.href).href)); for (const k of await c.keys()) if (!keep.has(k.url)) await c.delete(k) } catch { /* nothing to tidy */ } }
 export async function fetchBin(url: string): Promise<ArrayBuffer> {
@@ -51,14 +53,14 @@ function hire() {
   c.w.onmessage = (e: MessageEvent<{ id: number; data?: Uint8Array<ArrayBuffer>; err?: string }>) => { const { id, data, err } = e.data, q = waiting.get(id); waiting.delete(id); c.n--; if (data) q?.ok(data); else q?.no(new Error(err)) }
   c.w.onerror = e => { for (const q of waiting.values()) q.no(new Error(e.message || 'image worker')); waiting.clear() }; return c
 }
-const cut = async (url: string, o: Cut): Promise<Uint8Array<ArrayBuffer>> => { const blob = await pull(url), c = hire(), id = ++ticket; c.n++; return new Promise((ok, no) => { waiting.set(id, { ok, no }); c.w.postMessage({ id, blob, o }) }) }
+const cut = async (url: string, o: Cut): Promise<Uint8Array<ArrayBuffer>> => { const blob = await pull(url); if (typeof OffscreenCanvas === 'undefined') return pixels(blob, o); const c = hire(), id = ++ticket; c.n++; return new Promise((ok, no) => { waiting.set(id, { ok, no }); c.w.postMessage({ id, blob, o }) }) }
 export const dismiss = () => { for (const c of crew) c.w.terminate(); crew.length = 0 }
 /** Raw RGB of a whole image. */
 export const loadPixels = (url: string) => cut(url, { rgb: true })
-export interface ArrayOpts { w: number; h: number; layers: number; cols?: number; scale?: number; srgb?: boolean; aniso?: number }
+export interface ArrayOpts { w: number; h: number; layers: number; cols?: number; scale?: number; /** take the ready-made half-size file */ half?: boolean; srgb?: boolean; aniso?: number }
 /** Cuts a grid/strip image into a mip-mapped texture array. */
 export async function loadArray(url: string, o: ArrayOpts): Promise<THREE.DataArrayTexture> {
-  const k = o.scale ?? 1, W = Math.round(o.w * k), H = Math.round(o.h * k), t = new THREE.DataArrayTexture(await cut(url, { w: o.w, h: o.h, layers: o.layers, cols: o.cols ?? 1, W, H }), W, H, o.layers)
+  const k = o.scale ?? 1, W = Math.round(o.w * k), H = Math.round(o.h * k), f = o.half ? 2 : 1, t = new THREE.DataArrayTexture(await cut(o.half ? url.replace(/^\w+/, 'lite') : url, { w: o.w / f, h: o.h / f, layers: o.layers, cols: o.cols ?? 1, W, H }), W, H, o.layers)
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true
   t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = o.aniso ?? 8; t.needsUpdate = true
@@ -70,5 +72,6 @@ export async function loadTex(url: string, o: { srgb?: boolean; repeat?: boolean
   t.flipY = false; t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = o.aniso ?? 8
   t.wrapS = t.wrapT = o.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
   t.generateMipmaps = o.mip !== false; t.minFilter = o.mip === false ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.needsUpdate = true
+  t.onUpdate = () => b.close() // the graphics card has its own copy now
   return t
 }

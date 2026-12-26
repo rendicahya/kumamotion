@@ -1,6 +1,6 @@
 // Off the main thread: sky visibility from the roof heights, lamp irradiance, and the half-float height map.
 import type { LampSpot } from './lightmap'
-interface Start { h: Float32Array; nx: number; nz: number; s: number; box: [number, number, number, number]; roof: Float32Array; RN: number }
+interface Start { /** centimetres */ h: Int16Array; nx: number; nz: number; s: number; box: [number, number, number, number]; roof: Float32Array; RN: number }
 // float → half float by table, the way three.js does it (importing three here would add 300 KB to the download)
 const F = new Float32Array(1), I = new Uint32Array(F.buffer), BT = new Uint32Array(512), ST = new Uint32Array(512)
 for (let i = 0; i < 256; i++) { const e = i - 127, [b, s] = e < -27 ? [0, 24] : e < -14 ? [0x400 >> (-e - 14), -e - 1] : e <= 15 ? [(e + 15) << 10, 13] : e < 128 ? [0x7c00, 24] : [0x7c00, 13]; BT[i] = b; BT[i | 256] = b | 0x8000; ST[i] = ST[i | 256] = s }
@@ -9,7 +9,7 @@ const clamp = (v: number, a: number, b: number) => v < a ? a : v > b ? b : v
 let S: Start, vis: Float32Array
 function heightAt(x: number, z: number): number {
   const n = S.nx, A = S.h, fx = clamp((x - S.box[0]) / S.s - .5, 0, n - 1.001), fz = clamp((z - S.box[1]) / S.s - .5, 0, S.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
-  return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v
+  return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100
 }
 const size = () => { const [X0, Z0, X1, Z1] = S.box, W = X1 - X0, D = Z1 - Z0, M = Math.round(W / 1.46), MZ = Math.round(D / 1.46); return { X0, Z0, W, D, M, MZ, V: Math.round(M / 2), VZ: Math.round(MZ / 2) } }
 /** Horizon-based sky visibility on the roof-height raster. */
