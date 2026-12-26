@@ -50,3 +50,9 @@ describe('files for the light settings', () => {
     expect((await size('lite/splatA.webp'))[0]).toBe(w.j.nx)
   })
 })
+describe('going anywhere on the map', () => {
+  it('always lands outdoors, on dry ground, inside the city', async () => {
+    const { landing } = await import('../src/game/landing'), { Collider } = await import('../src/world/collide'), col = new Collider(), J = w.j
+    for (let i = 0; i < 200; i++) { const x = J.x0 + (J.x1 - J.x0) * ((i * .618) % 1), z = J.z0 + (J.z1 - J.z0) * ((i * .377) % 1), [X, Z] = landing(w, col, x, z); expect(w.live(X, Z, 8), `${x},${z}`).toBe(true); expect(w.waterAt(X, Z)).toBeNull() }
+  })
+})
