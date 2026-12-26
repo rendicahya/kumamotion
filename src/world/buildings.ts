@@ -111,6 +111,12 @@ const SEEN: [number, number, number, string, string, RGB][] = [
   [-192.3, 444, 8, 'punched', 'punched', [.52, .37, .34]], // the dark red block behind it
   [1396.5, -2421, 12, 'siding', 'siding', [.8, .86, .79]], // Kita-Kumamoto station: pale green weatherboards
   [291, 262, 17, 'ribbon', 'ribbon', [.84, .66, .63]], // pink stone on the corner of Kamitori
+  [1920.1, -992.1, 2, 'ribbon', 'ribbon', [.82, .76, .65]], // Kurokami campus from here on: the tan south wing of the library
+  [1888.6, -991.8, 2, 'ribbon', 'ribbon', [.88, .85, .78]], [1867.9, -977.2, 2, 'oldconcrete', 'oldconcrete', [.86, .83, .76]],
+  [1975.7, -799.4, 2, 'ribbon', 'ribbon', [.7, .52, .47]], // engineering tower: brownish pink between white windows
+  [2063.1, -881.5, 2, 'punched', 'punched', [.76, .7, .61]], [2069.5, -811.1, 2, 'punched', 'punched', [.82, .78, .7]], // science, old beige blocks
+  [1942.6, -902.5, 2, 'punched', 'punched', [.86, .79, .66]], // head office of 1925
+  [2004.6, -728, 2, 'curtainblue', 'curtainblue', [.8, .8, .78]], // FORICO
 ]
 const seenStyle = (st: Style, x: number, z: number): Style => { const q = SEEN.find(q => Math.hypot(q[0] - x, q[1] - z) < q[2]); return q ? { ...st, front: q[3], side: q[4], tint: q[5] } : st }
 function styleOf(b: Building, h: number, area: number, r: () => number, name: string): Style {

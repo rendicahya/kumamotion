@@ -38,7 +38,7 @@ export function buildRoads(w: World, col: Collider, solid: THREE.Material, signT
   // ---- curbs
   const CG = new ChunkGeo(), cc: RGB = [.7, .7, .68]
   const low = (x: number, z: number) => J.marks.cw.some(c => { const dx = x - c.c[0], dz = z - c.c[1]; return Math.abs(dx * c.t[0] + dz * c.t[1]) < c.d / 2 + .8 && Math.abs(dx * c.t[1] - dz * c.t[0]) < c.w / 2 + 3 })
-  for (const l of cut(J.curbs, market)) { const p = new Path(l), n = Math.max(1, Math.round(p.length / 2)); let pv: { v: number[][]; h: number } | null = null
+  for (const l of cut(J.curbs, (x, z) => market(x, z) || (x > 1847 && x < 1871 && z > -1061 && z < -1035.5))) { const p = new Path(l), n = Math.max(1, Math.round(p.length / 2)); let pv: { v: number[][]; h: number } | null = null
     for (let k = 0; k <= n; k++) { const o = p.smoothAt(p.length * k / n, .7), x = o[0], z = o[1], nx = -o[3], nz = o[2], h = low(x, z) ? .025 : .13, y = w.groundAt(x, z), hw = .085, v = [[x + nx * hw, y, z + nz * hw], [x - nx * hw, y, z - nz * hw]]
       if (pv) { const [a, b] = pv.v, [d, e] = v, G = CG.at(x, z), up = (q: number[], hh: number, off = 0): [number, number, number] => [q[0], q[1] + hh + off, q[2]]; G.quad(up(b, pv.h), up(a, pv.h), up(d, h), up(e, h), cc, L.concrete); G.quad(up(a, 0, -.05), up(d, 0, -.05), up(d, h), up(a, pv.h), cc, L.concrete); G.quad(up(e, 0, -.05), up(b, 0, -.05), up(b, pv.h), up(e, h), cc, L.concrete) }
       pv = { v, h } } }

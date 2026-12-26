@@ -3,7 +3,7 @@ import { Norm8, bytes, col8, f32, u8, u32 } from '../core/grow'
 import * as THREE from 'three'
 import type { GroundTextures } from '../world/terrain'
 import { stdMat } from './shared'
-export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20 } as const
+export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20, room: 21 } as const
 export type RGB = [number, number, number]
 type P3 = readonly [number, number, number]
 export class Geo {
@@ -70,14 +70,14 @@ function make(g: GroundTextures, extra: THREE.MeshStandardMaterialParameters = {
 int L=int(vL+.5); vec3 vc=pow(diffuseColor.rgb,vec3(2.2)); sN=vec3(0.,0.,1.); sR=.7; sM=0.; sG=0.; vec3 col=vc; float cdS=distance(vWP,cameraPosition);
 if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=REL(vec3(uv,ly)); float mean=L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
  col=vc*clamp(t/mean,.25,2.2); sN=vec3(q.xy*2.-1.,1.); sN.y=-sN.y; sR=q.z; if(L==14){ vec3 o=texture2D(tO,(vWP.xz-uMap.xy)*uMap.zw).rgb; o=mix(vec3(.21,.21,.205),o,smoothstep(.03,.17,dot(o,vec3(.3,.6,.1)))); col=o*1.25*clamp(t/mean,.5,1.5); sR=.9; } }
-if(L==13){ sR=.38; sM=.75; } if(L==15){ sG=1.; } if(L==16){ sR=.32; } if(L==17){ sR=.06; sM=.4; }
+if(L==13){ sR=.38; sM=.75; } if(L==15){ sG=1.; } if(L==16){ sR=.32; } if(L==17){ sR=.06; sM=.4; } if(L==21){ sR=.06; sM=.4; sG=.42*uNight; col=vec3(.03,.034,.036); } // 21: a window that is lit after dark
 if(L==18){ // English bond: a course of stretchers, a course of headers
  vec2 q=vU/vec2(.225,.072); float row=floor(q.y),hd=mod(row,2.); q.x=q.x*(1.+hd)+hd*.25; vec2 id=vec2(floor(q.x),row),f=fract(q),fw=max(fwidth(vU)/vec2(.225,.072)*vec2(1.+hd,1.),vec2(1e-4)); vec2 m=vec2(.022*(1.+hd),.075); vec2 e=smoothstep(m-fw,m+fw,f)*(1.-smoothstep(1.-m-fw,1.-m+fw,f)); float br=e.x*e.y,far=smoothstep(.25,.9,max(fw.x,fw.y)); br=mix(br,.84,far); float t=mix(h21(id*.731+3.1),.5,far); vec3 bc=vc*mix(vec3(.62,.58,.6),vec3(1.22,1.16,1.1),t)*(.8+.4*vn(vWP.xz*40.+vWP.y*55.)); col=mix(vec3(.42,.39,.35),bc,br); sR=.86; }
 if(L==19){ // hollow concrete blocks, streaked by rain from the top
  vec2 S=vec2(.4,.2),q=vU/S; float row=floor(q.y); q.x+=mod(row,2.)*.5; vec2 id=vec2(floor(q.x),row),f=fract(q),fw=max(fwidth(vU)/S,vec2(1e-4)),m=vec2(.014,.03); vec2 e=smoothstep(m-fw,m+fw,f)*(1.-smoothstep(1.-m-fw,1.-m+fw,f)); float br=mix(e.x*e.y,.92,smoothstep(.2,.8,max(fw.x,fw.y))); col=vc*mix(.62,1.,br)*(.9+.16*h21(id*.37+1.7))*(.82+.36*vn(vU*71.)); float st=vn(vec2(vU.x*4.,vWP.y*.7)); col*=1.-.3*smoothstep(.5,.9,st); col=mix(col,col*vec3(.72,.8,.6),smoothstep(.35,.0,hAG)*.6); sR=.93; }
 if(L==20){ // clipped evergreen hedge
  vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=REL(vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; }
-if(L!=15&&L!=17) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
+if(L!=15&&L!=17&&L!=21) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=sR;',
     normal: `metalnessFactor=sM;
