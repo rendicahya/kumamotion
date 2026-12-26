@@ -4,8 +4,8 @@ import { fetchBin, loadArray } from '../core/assets'
 import type { QualityProfile } from '../core/settings'
 import { stdMat } from './shared'
 type Ref = [number, number]
-interface Head { bones: number; par: number[]; refH: number; layers: number; cols: number; clips: { name: string; n: number; fps: number; speed: number; loop: boolean; q: Ref; r: Ref }[]; avatars: { name: string; h: number; nv: number; rest: Ref; p: Ref; n: Ref; u: Ref; l: Ref; bi: Ref; bw: Ref; i: Ref[] }[] }
-export interface Clip { id: number; name: string; n: number; fps: number; speed: number; loop: boolean; start: number; dur: number }
+interface Head { bones: number; par: number[]; refH: number; layers: number; cols: number; clips: { name: string; n: number; fps: number; speed: number; loop: boolean; up?: number; air?: number; mate?: number[]; q: Ref; r: Ref }[]; avatars: { name: string; h: number; nv: number; rest: Ref; p: Ref; n: Ref; u: Ref; l: Ref; bi: Ref; bw: Ref; i: Ref[] }[] }
+export interface Clip { id: number; name: string; n: number; fps: number; speed: number; loop: boolean; start: number; dur: number; /** jumps: seconds until the feet leave the ground, seconds in the air */ up: number; air: number; /** where in the run and sprint loops the legs match the start (or end) of this clip, 0..1 */ mate: number[] }
 export const HAND_R = 13, HAND_L = 9
 const COLS = 4
 /** Playback state with a crossfade between two clips. */
@@ -29,7 +29,7 @@ export class Crowd {
   private rest: THREE.Matrix4[][] = []; private rot: Int16Array[] = []; private root: Float32Array[] = []; private hd: Head; private off: THREE.Vector3[][] = []
   constructor(buf: ArrayBuffer, tex: THREE.Texture, private q: QualityProfile) {
     const hl = new DataView(buf).getUint32(0, true), H = this.hd = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as Head, base = 4 + hl, NB = H.bones; this.names = H.avatars.map(a => a.name); this.heights = H.avatars.map(a => a.h); this.group.name = 'crowd'
-    let F = 0; H.clips.forEach((c, id) => { this.clips[c.name] = { id, name: c.name, n: c.n, fps: c.fps, speed: c.speed, loop: c.loop, start: F, dur: c.n / c.fps }; F += c.n; this.rot.push(new Int16Array(buf, base + c.q[0], c.q[1])); this.root.push(new Float32Array(buf, base + c.r[0], c.r[1])) })
+    let F = 0; H.clips.forEach((c, id) => { this.clips[c.name] = { id, name: c.name, n: c.n, fps: c.fps, speed: c.speed, loop: c.loop, start: F, dur: c.n / c.fps, up: c.up ?? 0, air: c.air ?? 0, mate: c.mate ?? [] }; F += c.n; this.rot.push(new Int16Array(buf, base + c.q[0], c.q[1])); this.root.push(new Float32Array(buf, base + c.r[0], c.r[1])) })
     // --- bake bone matrices (3×4, half float)
     const W = NB * 3 * COLS, rows = F * Math.ceil(H.avatars.length / COLS), data = new Uint16Array(W * rows * 4), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), hf = THREE.DataUtils.toHalfFloat, wq = new Float64Array(NB * 4), wp = new Float64Array(NB * 3)
     H.avatars.forEach((a, ai) => {
@@ -67,6 +67,8 @@ export class Crowd {
   boneWorld(av: number, c: Clip, f: number, bone: number, p: THREE.Vector3, q: THREE.Quaternion) { const wq = new Float64Array(this.hd.bones * 4), wp = new Float64Array(this.hd.bones * 3), sc = this.rest[av][0].elements[13] / this.hd.refH; for (let i = 0; i <= bone; i++) this.fk(this.rot[c.id], this.root[c.id], f, i, this.off[av], sc, wq, wp); p.set(wp[bone * 3], wp[bone * 3 + 1], wp[bone * 3 + 2]); q.set(wq[bone * 4], wq[bone * 4 + 1], wq[bone * 4 + 2], wq[bone * 4 + 3]) }
   /** Hip height of a clip's first frame, used to seat riders. */
   hipHeight(av: number, c: Clip): number { return this.root[c.id][1] * this.rest[av][0].elements[13] / this.hd.refH }
+  /** Hip height at a moment of a clip. */
+  hipAt(av: number, c: Clip, t: number): number { const f = Math.min(c.n - 1, Math.max(0, t * c.fps)), a = Math.floor(f), b = Math.min(c.n - 1, a + 1), r = this.root[c.id]; return (r[a * 3 + 1] * (1 - f + a) + r[b * 3 + 1] * (f - a)) * this.rest[av][0].elements[13] / this.hd.refH }
   static async load(q: QualityProfile): Promise<Crowd> { const [b, t] = await Promise.all([fetchBin('data/avatars.bin'), loadArray('tex/avatars.webp', { w: 1024, h: 1024, layers: 23, cols: 5, srgb: true, scale: q.matScale, half: q.half, aniso: 4 })]); return new Crowd(b, t, q) }
   begin(cam: THREE.Camera) { this.cam.copy(cam.position); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const a of this.b) for (const l of a) l.n = 0; for (const u of this.umb) u.n = 0 }
   push(av: number, x: number, y: number, z: number, q: THREE.Quaternion, a: Anim, hue: number, val: number, scale = 1, umb?: THREE.Color | null, flash = 0) {

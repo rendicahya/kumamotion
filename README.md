@@ -57,6 +57,7 @@ Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds
 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Streets, trams, points of interest | ODbL 1.0 |
 | [Poly Haven](https://polyhaven.com) | Surface materials | CC0 |
 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | People and animations | MIT |
+| [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu/) ([BVH conversion](https://github.com/una-dinosauria/cmu-mocap), trials 16_03 and 49_04) | Jumping motion. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. | Free for all uses |
 | Sketchfab: own.guest, DanielZhabotinsky, ProPolyModels, ahadika, Nyilonelycompany, Bandit.545, Alex.Ka., volkovatatyana | Vehicles (modified, badges removed) | CC BY 4.0 |
 | Google Fonts, Barlow Condensed | Shop signs, interface | OFL |
 
