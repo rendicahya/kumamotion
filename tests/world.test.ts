@@ -56,3 +56,11 @@ describe('going anywhere on the map', () => {
     for (let i = 0; i < 200; i++) { const x = J.x0 + (J.x1 - J.x0) * ((i * .618) % 1), z = J.z0 + (J.z1 - J.z0) * ((i * .377) % 1), [X, Z] = landing(w, col, x, z); expect(w.live(X, Z, 8), `${x},${z}`).toBe(true); expect(w.waterAt(X, Z)).toBeNull() }
   })
 })
+describe('the Kumamoto Electric Railway', () => {
+  it('shuttles between its halts and shuts every crossing in time', async () => {
+    const { Rail } = await import('../src/world/rail'), { Train, Crossings } = await import('../src/sim/trains'), r = new Rail(w, w.j.rail.fuji); r.stops = [[20, 1], [1100, -1], [2290, -1]].map(([s, u]) => ({ n: '', en: '', s, u, W: 3, len: 36, roof: 0 }))
+    const city = { near: () => [], hooks: { sfx() { /* silent */ } } } as never, train = new Train(r, 8, 0, [1, 1, 1]), at = [300, 1300, 2000].map(s => ({ s, p: r.path.at(s) })), out = { gates: at.map(({ s, p }) => ({ x: p[0], z: p[1], t: [p[3], -p[2]], hw: 3, rails: [{ r, s }], ends: [], arms: [], lamps: [], name: '' })), pose(g: { arm?: number }, a: number) { g.arm = a }, flush() { /* nothing drawn */ } }, X = new Crossings(out as never, [train]); const halts = new Set<number>(); let shut = 0
+    for (let i = 0; i < 20 * 900; i++) { train.step(.05, city); X.update(.05, 0, 0, () => { /* silent */ }); if (train.dwell > 0) halts.add(Math.round(train.d)); at.forEach(({ s }, k) => { if (Math.abs(s - train.d) < 17) { shut++; expect((out.gates[k] as { arm?: number }).arm).toBeLessThan(.01) } }) }
+    expect([...halts].sort((a, b) => a - b)).toEqual([20, 1100, 2290]); expect(shut).toBeGreaterThan(300); expect(out.gates.every(g => (g as { arm?: number }).arm !== undefined)).toBe(true)
+  })
+})

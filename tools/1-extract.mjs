@@ -23,8 +23,8 @@ fs.writeFileSync(OUT + '/roadpolys.json', JSON.stringify(roads)); console.log('r
 const dec = await draco3d.createDecoderModule()
 const A = 6378137, E2 = 0.00669437999014
 function ecef(x, y, z) { const p = Math.hypot(x, y), lon = Math.atan2(y, x); let lat = Math.atan2(z, p * (1 - E2)), h = 0; for (let i = 0; i < 6; i++) { const s = Math.sin(lat), n = A / Math.sqrt(1 - E2 * s * s); h = p / Math.cos(lat) - n; lat = Math.atan2(z, p * (1 - (E2 * n) / (n + h))) } return [lat * 180 / Math.PI, lon * 180 / Math.PI, h] }
-const blds = new Map()
-for (const tile of [18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 31, 32, 33, 34, 53, 54, 58, 59, 'nishi11', 'nishi12', 'nishi19', 'nishi20', 3, 5, 13, 15, 2, 4, 12]) {
+const blds = new Map(), NORTH = [93, 97, 98, 101, 103, 105, 106, 133, 134, 138, 139, 141, 142, 143, 144, 146, 147, 148, 151].map(n => 'kita' + n).concat([0, 1, 2, 3, 5, 9, 10, 14, 16].map(n => 'nishi' + n))
+for (const tile of [18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 31, 32, 33, 34, 53, 54, 58, 59, 'nishi11', 'nishi12', 'nishi19', 'nishi20', 3, 5, 13, 15, 2, 4, 12, ...NORTH]) {
   const b = fs.readFileSync(`${R}/b${tile}.b3dm`); const fj = b.readUInt32LE(12), fb = b.readUInt32LE(16), bj = b.readUInt32LE(20), bb = b.readUInt32LE(24)
   const bt = JSON.parse(b.subarray(28 + fj + fb, 28 + fj + fb + bj)); const g = b.subarray(28 + fj + fb + bj + bb)
   const jl = g.readUInt32LE(12), j = JSON.parse(g.subarray(20, 20 + jl)), bin = g.subarray(20 + jl + 8), c = j.extensions.CESIUM_RTC.center
@@ -47,7 +47,7 @@ for (const tile of [18, 19, 20, 21, 23, 24, 26, 27, 28, 29, 31, 32, 33, 34, 53, 
   }
 }
 let list = [...blds.values()], diffs = []
-for (const q of list) { let zm = 1e9, cx = 0, cz = 0; const n = q.tri.length / 3; for (let i = 0; i < n; i++) { cx += q.tri[i * 3]; cz += q.tri[i * 3 + 2]; zm = Math.min(zm, q.tri[i * 3 + 1]) } q.cx = cx / n; q.cz = cz / n; q.y0 = zm; const g = demAt(q.cx, q.cz); if (!isNaN(g)) diffs.push(zm - g) }
+for (const q of list) { let zm = 1e9, cx = 0, cz = 0; const n = q.tri.length / 3; for (let i = 0; i < n; i++) { cx += q.tri[i * 3]; cz += q.tri[i * 3 + 2]; zm = Math.min(zm, q.tri[i * 3 + 1]) } q.cx = cx / n; q.cz = cz / n; q.y0 = zm; const g = demAt(q.cx, q.cz); if (!isNaN(g) && !NORTH.includes(q.tile) && q.cz > 6 * -256 * S) diffs.push(zm - g) } // measured on the first part of the map, so that it never shifts
 diffs.sort((a, b) => a - b); const geoid = diffs[diffs.length >> 1]; console.log('buildings', list.length, 'geoid', geoid, diffs[diffs.length * .1 | 0], diffs[diffs.length * .9 | 0])
 list = list.filter(q => q.cx > X0 - 420 && q.cx < X1 + 420 && q.cz > Z0 - 420 && q.cz < Z1 + 420)
 for (const q of list) { q.y0 -= geoid; for (let i = 1; i < q.tri.length; i += 3) q.tri[i] -= geoid; q.tri = q.tri.map(v => Math.round(v * 100) / 100) }

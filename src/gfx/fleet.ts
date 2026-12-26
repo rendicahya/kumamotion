@@ -4,12 +4,12 @@ import { fetchBin, loadArray } from '../core/assets'
 import type { QualityProfile } from '../core/settings'
 import vehMeta from '../data/veh.json'
 import { SIGN, type Rect } from '../world/buildings'
-import { busBody, lightbar, taxiLamp, tramClassic, tramModern, type RawMesh } from './coach'
+import { busBody, lightbar, railCar, taxiLamp, tramClassic, tramModern, type RawMesh } from './coach'
 import { WHEELS, carWheel, wireWheel } from './wheels'
 import { stdMat } from './shared'
 type Ref = [number, number]
 interface Head { models: Record<string, { wheels: Record<string, [number, number, number, number]>; dims: [number, number, number]; parts: Record<string, { nv: number; p: Ref; n: Ref; u: Ref; c: Ref; r: Ref; i: Ref[] }> }> }
-export type ModelName = 'keitruck' | 'hatch' | 'suv' | 'truck' | 'sedan86' | 'keivan' | 'keicar' | 'sedan10' | 'mzsedan' | 'mark2' | 'ae86' | 'crown' | 'moto' | 'bicycle' | 'bus' | 'tramA' | 'tramB' | 'lightbar' | 'taxiLamp'
+export type ModelName = 'keitruck' | 'hatch' | 'suv' | 'truck' | 'sedan86' | 'keivan' | 'keicar' | 'sedan10' | 'mzsedan' | 'mark2' | 'ae86' | 'crown' | 'moto' | 'bicycle' | 'bus' | 'tramA' | 'tramB' | 'rail' | 'lightbar' | 'taxiLamp'
 export interface ModelInfo { w: number; h: number; L: number; wheels: { x: number; y: number; z: number; r: number; front: boolean }[]; wheelBase: number; a: number; b: number }
 export interface VehVisual { model: ModelName; pos: THREE.Vector3; quat: THREE.Quaternion; a: THREE.Color; b: THREE.Color; brake: number; head: number; ind: number; siren: number; dmg: number; steer: number; spin: number; sus?: number[]; seed: number }
 interface Batch { mesh: THREE.InstancedMesh; ia: THREE.InstancedBufferAttribute; ib: THREE.InstancedBufferAttribute; is: THREE.InstancedBufferAttribute; n: number }
@@ -40,6 +40,7 @@ export class Fleet {
     const N = SIGN.name, one = (r: RawMesh) => { const [g] = raw(r); return [g, g, g] }, bw = [[1.12, 3.05], [-1.12, 3.05], [1.12, -2.55], [-1.12, -2.55]].map(([x, z]) => ({ x, y: .49, z, r: .49, front: z > 0 }))
     this.add('bus', [2.48, 3.1, 10.5], bw, one(busBody({ front: uvR(N.busdest), side: uvR(N.busdest), rear: uvR(N.busdest) })), turned('bus', .49))
     this.add('tramA', [2.32, 3.3, 12.4], [], one(tramClassic({ front: uvR(N.dest1), ad: uvR(SIGN.fascia[5]), no: uvR(N.dest2) })), []); this.add('tramB', [2.36, 3.3, 9.3], [], one(tramModern({ front: uvR(N.dest2) })), [])
+    this.add('rail', [2.6, 3.6, 16], [], one(railCar({ front: uvR(N['to北熊本']) })), [])
     this.add('lightbar', [1.2, .15, .35], [], one(lightbar()), []); this.add('taxiLamp', [.5, .2, .2], [], one(taxiLamp()), [])
   }
   static async load(sign: THREE.Texture, q: QualityProfile): Promise<Fleet> { const [b, t] = await Promise.all([fetchBin('data/vehicles.bin'), loadArray('tex/veh.webp', { w: vehMeta.size, h: vehMeta.size, layers: vehMeta.layers, cols: vehMeta.cols, srgb: true, aniso: 4, ...(q.lite ? { scale: .5, half: true } : {}) })]); return new Fleet(b, t, sign, q) }

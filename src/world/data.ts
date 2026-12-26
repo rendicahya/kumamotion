@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { fetchBin, fetchJson, loadBitmap, loadPixels } from '../core/assets'
 import { Path, clamp, pointInPoly } from '../core/mathx'
+import type { Rail } from './rail'
 export interface Edge { a: number; b: number; h: string; o: number; n: number; p: number[]; nl: number; cl: number; cr: number; sw: number; l: number; r: number; br: number; cv: number; d: number }
 export interface Bridge { pts: [number, number, number][]; l: number; r: number; sw: number; foot: number; major: number; name: string }
 export interface Prism { t: number; g: number; c: [number, number, number]; l: number[][] }
@@ -15,7 +16,7 @@ export interface WorldJson {
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
   far: { t: number; g: number; l: number[] }[]; trees: [x: number, z: number, kind: number, scale: number, y?: number, yaw?: number][]
   props: { pole: number[][][]; lamp: number[][]; vend: number[][]; bus: number[][]; bike: number[][]; sign: number[][]; guard: number[][] }
-  parked: number[][]; tram: { e: number[]; w: number[]; be: number[]; bw: number[]; spur: [number[], number[]]; stops: Stop[] }; buildings: Building[]
+  parked: number[][]; /** x, z, height of the bed, 1 on a bridge */ rail: { fuji: number[]; kiku: number[]; yard: number[][]; cross: { n?: string; p: [number, number] }[] }; tram: { e: number[]; w: number[]; be: number[]; bw: number[]; spur: [number[], number[]]; stops: Stop[] }; buildings: Building[]
 }
 interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, number, number, number] }
 /** Walkable floor above the terrain: a terrace, a stair or a footbridge. */
@@ -37,7 +38,7 @@ export class World {
     const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; return wd
   }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
-  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number }[] = [] /* people who keep a stall */; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
     const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
