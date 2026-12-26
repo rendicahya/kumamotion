@@ -26,7 +26,8 @@ describe('road network', () => {
   })
   it('continues from every connected lane', () => { for (const d of net.dirs) if (d?.main) expect(net.out[d.to].length).toBeGreaterThan(0) })
 })
-describe('signals', () => { it('never gives crossing phases green together', () => { for (let t = 0; t < 400; t++) { sig.update(.5); w.j.inter.forEach((_, i) => { expect(sig.walk(i, 0) && sig.walk(i, 1)).toBe(false) }) } }) })
+describe('signals', () => { it('never gives crossing phases green together', () => { for (let t = 0; t < 400; t++) { sig.update(.5); w.j.inter.forEach((q, i) => { if (!q.s) expect(sig.walk(i, 0) && sig.walk(i, 1)).toBe(false) }) } })
+  it('stops every car while people cross the Kokai scramble in all directions', () => { const it = w.j.inter.findIndex(q => q.s), g = new Signals(w), seen = new Set<string>(); expect(it).toBeGreaterThanOrEqual(0); expect(new Set(w.j.signals.flatMap((s, i) => s.it === it ? [g.phaseOf[i]] : [])).size).toBe(2); for (let t = 0; t < 1000; t++) { g.update(.25); const m = g.man(it, 0), c = [g.state(it, 0), g.state(it, 1)]; seen.add(m + c.join('')); if (m !== 'r') expect(c).toEqual(['r', 'r']); expect(c.filter(q => q !== 'r').length).toBeLessThan(2) } for (const k of ['grr', 'frr', 'rgr', 'rrg']) expect(seen.has(k), k).toBe(true) }) })
 describe('audible pedestrian signals', () => {
   beforeAll(() => { vi.spyOn(w, 'carriage').mockReturnValue(-2) }) // the road surface map is an image, which only the browser decodes
   it('finds every listed junction, with a speaker at both ends of each crossing', () => { const b = new CrossBells(w, new Signals(w)); expect(new Set(b.list.map(c => c.it)).size).toBe(SITES.length); for (const c of b.list) { expect(c.speakers.length % 2).toBe(0); } })

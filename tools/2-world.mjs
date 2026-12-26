@@ -79,6 +79,11 @@ for (const e of edges) {
   else { let sw = w < 7.5 ? 0 : w < 10 ? 1.5 : w < 14 ? 2.3 : w < 20 ? 3 : 4.2; if (e.hw === 'service') sw = 0; e.sw = sw; e.cl = Math.max(1.6, e.mL - sw); e.cr = Math.max(1.6, e.mR - sw); const c = e.cl + e.cr; e.nl = e.one ? Math.max(1, Math.min(3, Math.floor(c / 3.1))) : c > 12.5 ? 4 : 2; if (!w) { e.cl = e.cr = e.hw === 'service' ? 2.2 : 2.6 } }
 }
 for (const e of edges) { if (e.hw === 'tertiary' && e.s.every(p => p[0] > 728 && p[0] < 1006 && Math.abs(sando(p[0], p[1])?.o ?? 9) < 2.5)) { e.was = { cl: e.cl, cr: e.cr, sw: e.sw }; e.cl = e.cr = e.len < 15 ? 5.2 : 4.3; e.nl = 2; e.sw = 2.4 } if (e.hw === 'residential' && e.s.every(p => p[0] > 1003 && p[0] < 1006 && p[1] > -302 && p[1] < -282)) { e.cl = 3; e.cr = 2.6; e.sw = 0 } }
+// Kokai, the first scramble crossing in Japan: widths, stripes and stop lines traced from the aerial photo, since the road polygon there takes in the forecourts
+const SC = [1256, -755.32], atSC = p => Math.hypot(p[0] - SC[0], p[1] - SC[1]) < 1, scr = {}
+for (const e of edges) { if (!isDrive(e)) continue; const A = atSC(e.pts[0]), B = atSC(e.pts.at(-1)); if (B && e.hw === 'tertiary') { scr.s = e; e.cl = 9.6; e.cr = 6.6; e.nl = 4 } else if (B && e.hw === 'secondary') { scr.e = e; e.cl = 5; e.cr = 6 } else if (A && e.hw === 'secondary') { scr.w = e; e.cl = 6.6; e.cr = 7.2; e.sw = 1.8 } }
+if (scr.w) scr.ww = edges.find(e => e !== scr.w && isDrive(e) && e.hw === 'secondary' && e.a === scr.w.b)
+if (!scr.s || !scr.e || !scr.ww) throw new Error('Kokai crossing not found')
 // ---- carriageway mask
 let body = ''
 for (const e of edges) if (isDrive(e) && !e.cov) {
@@ -265,6 +270,7 @@ const sigPts = [...ntag].filter(([id, t]) => t.highway === 'traffic_signals' && 
 // cluster into intersections
 const cl = []; for (const p of sigPts) { const c = cl.find(c => c.some(q => Math.hypot(p[0] - q[0], p[1] - q[1]) < 30)); if (c) c.push(p); else cl.push([p]) }
 const inter = cl.map(c => ({ c: [c.reduce((a, p) => a + p[0], 0) / c.length, c.reduce((a, p) => a + p[1], 0) / c.length], r: 0 })); for (let i = 0; i < inter.length; i++) inter[i].r = Math.max(9, ...cl[i].map(p => Math.hypot(p[0] - inter[i].c[0], p[1] - inter[i].c[1]) + 7))
+for (const q of inter) if (Math.hypot(q.c[0] - SC[0], q.c[1] - SC[1]) < 3) q.s = 1
 const marks = { cw: [], stop: [], tomare: [], arrow: [], dash: [], center: [] }, signals = []
 const xing = [...ntag].filter(([id, t]) => t.highway === 'crossing' && inside(nodes.get(id), 6)).map(([id]) => id)
 const crossAt = (e, d, dirIn, sig) => { // crosswalk centred at arclength d on edge
@@ -272,7 +278,7 @@ const crossAt = (e, d, dirIn, sig) => { // crosswalk centred at arclength d on e
 for (const e of edges) { // signalised approaches
   if (!drv(e)) continue
   for (const end of [0, 1]) {
-    const n = end ? e.b : e.a, np = gnodes[n].p, far = gnodes[end ? e.a : e.b].p; const it = inter.findIndex(q => Math.hypot(np[0] - q.c[0], np[1] - q.c[1]) < q.r); if (it < 0) continue; const Q = inter[it]
+    const n = end ? e.b : e.a, np = gnodes[n].p, far = gnodes[end ? e.a : e.b].p; const it = inter.findIndex(q => Math.hypot(np[0] - q.c[0], np[1] - q.c[1]) < q.r); if (it < 0 || inter[it].s) continue; const Q = inter[it]
     if (Math.hypot(far[0] - Q.c[0], far[1] - Q.c[1]) < Q.r + 4) continue // link inside the junction
     // distance from the node where the cross street's carriageway ends
     let clr = 3; for (const k of inc[n]) { const o = edges[k]; if (o === e || !drv(o)) continue; const ta = tang(e.s, end ? e.s.length - 1 : 0), tb = tang(o.s, o.b === n ? o.s.length - 1 : 0), sn = Math.abs(ta[0] * tb[1] - ta[1] * tb[0]); if (sn > .5) clr = Math.max(clr, Math.max(o.cl, o.cr) / sn + .5) }
@@ -282,6 +288,11 @@ for (const e of edges) { // signalised approaches
     if (inbound) { const hw_ = s.o.d / 2 + 1.6, q = [s.p[0] - s.tx * dir * hw_, s.p[1] - s.tz * dir * hw_], tx = s.tx * dir, tz = s.tz * dir, l = end ? e.cl : e.cr, r = e.one ? e.cr : 0; marks.stop.push({ a: [q[0] + tz * (l - .4), q[1] - tx * (l - .4)], b: [q[0] - tz * (r - .2), q[1] + tx * (r - .2)] }); signals.push({ it, e: edges.indexOf(e), end, d: d + hw_, t: [tx, tz], l, p: [np[0], np[1]], big: majorDual(e) || e.sw >= 2.3 ? 1 : 0, far: [Q.c[0], Q.c[1]] }) }
   }
 }
+{ const it = inter.findIndex(q => q.s), walk = (a, b, d) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[0] - a[0]) / l, nz = (b[1] - a[1]) / l; marks.cw.push({ c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], t: [-nz, nx], w: l, d, sig: 1 }) }
+  walk([1244.6, -743.5], [1246, -765], 4); walk([1270.2, -749.5], [1268.4, -767], 4); walk([1248.6, -762.6], [1268.6, -751.4], 4) // west, east, and the long diagonal
+  walk([1247.4, -745.6], [1254.6, -753.2], 4); walk([1259.4, -758.9], [1265.4, -765.2], 4); walk([1249, -742.6], [1267.2, -748.6], 4) // the other diagonal in two parts, and the wide south arm
+  for (const [e, end, d] of [[scr.s, 1, 15.2], [scr.e, 1, 18.2], [scr.ww, 0, 3.4]]) { let acc = 0, p = null, t = null; const at = end ? e.len - d : d; for (let i = 1; i < e.s.length && !p; i++) { const a = e.s[i - 1], b = e.s[i], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (acc + l >= at) { const u = (at - acc) / l; p = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; t = [(b[0] - a[0]) / l, (b[1] - a[1]) / l] } acc += l }
+    const g = end ? 1 : -1, tx = t[0] * g, tz = t[1] * g, l = end ? e.cl : e.cr; marks.stop.push({ a: [p[0] + tz * (l - .4), p[1] - tx * (l - .4)], b: [p[0] + tz * .2, p[1] - tx * .2] }); signals.push({ it, e: edges.indexOf(e), end, d, t: [tx, tz], l, p: SC, big: 1, far: SC }) } }
 for (const id of xing) { const p = nodes.get(id); const e = edges.find(e => drv(e) && e.nid.includes(id)); if (!e) continue; let d = 0, best = 1e9, acc = 0; for (let i = 0; i < e.s.length; i++) { if (i) acc += Math.hypot(e.s[i][0] - e.s[i - 1][0], e.s[i][1] - e.s[i - 1][1]); const q = Math.hypot(e.s[i][0] - p[0], e.s[i][1] - p[1]); if (q < best) { best = q; d = acc } } if (d < 5 || d > e.len - 5) continue; crossAt(e, d, 0, 0) }
 for (const e of edges) { // unsignalised stop: minor meets major
   if (!drv(e) || e.len < 14) continue
@@ -290,7 +301,7 @@ for (const e of edges) { // unsignalised stop: minor meets major
 const nearInter = (p, m) => inter.some(q => Math.hypot(p[0] - q.c[0], p[1] - q.c[1]) < q.r + m)
 const nearNode = (e, d) => { // clearance from junction flares
   const c = (n, end) => { let r = 2; for (const k of inc[n]) { const o = edges[k]; if (o !== e && drv(o)) r = Math.max(r, Math.max(o.cl, o.cr) + 1) } return r }; return d < c(e.a) || d > e.len - c(e.b) }
-for (const e of edges) if (drv(e) && e.cl + e.cr > 5.4) { let d = 0; const lanes = []; if (e.one) { for (let k = 1; k < e.nl; k++) lanes.push([e.cl - (k * (e.cl + e.cr)) / e.nl, 'dash']) } else { const mid = (e.cl - e.cr) / 2; lanes.push([mid, e.cl + e.cr > 8 && DRIVE[e.hw] >= 3 && !e.was ? 'center' : 'dash']); if (e.nl === 4) { lanes.push([mid + (e.cl + e.cr) / 4, 'dash'], [mid - (e.cl + e.cr) / 4, 'dash']) } }
+for (const e of edges) if (drv(e) && e.cl + e.cr > 5.4) { let d = 0; const lanes = []; if (e === scr.s) { d = -1; lanes.push([5.6, 'dash'], [2.4, 'dash']) } else if (e.one) { for (let k = 1; k < e.nl; k++) lanes.push([e.cl - (k * (e.cl + e.cr)) / e.nl, 'dash']) } else { const mid = (e.cl - e.cr) / 2; lanes.push([mid, e.cl + e.cr > 8 && DRIVE[e.hw] >= 3 && !e.was ? 'center' : 'dash']); if (e.nl === 4) { lanes.push([mid + (e.cl + e.cr) / 4, 'dash'], [mid - (e.cl + e.cr) / 4, 'dash']) } }
   for (const [off, kind] of lanes) { let run = []; e.s.forEach((p, i) => { const dd = (i / (e.s.length - 1)) * e.len, t = tang(e.s, i), q = [p[0] + t[1] * off, p[1] - t[0] * off]; const cwN = marks.cw.some(c => Math.hypot(c.c[0] - q[0], c.c[1] - q[1]) < c.d / 2 + 3 + Math.abs(off) * .4 && true); if (nearNode(e, dd) || (cwN && e.len > 20)) { if (run.length > 1) marks[kind].push(run); run = [] } else run.push(q) }); if (run.length > 1) marks[kind].push(run) } }
 console.log('signal junctions', inter.length, 'signals', signals.length, 'crosswalks', marks.cw.length, 'stops', marks.stop.length)
 
@@ -303,11 +314,11 @@ const slopeAt = (x, z) => Math.hypot(hAt(x + 1, z) - hAt(x - 1, z), hAt(x, z + 1
 // street trees — ginkgo/camphor/zelkova rows on wide pavements
 let burnt = 0; for (const e of edges) if (e.was) { if (!burnt++) for (let k = 0; k < 39; k++) rnd() /* keeps the draw order of everything planted after it */ } else if (drv(e) && e.sw >= 2.8 && !e.bridge) { let nxt = 6; e.s.forEach((p, i) => { const d = (i / (e.s.length - 1)) * e.len; if (d < nxt) return; const t = tang(e.s, i); let ok = false; for (const sd of e.one && majorDual(e) ? [1] : [1, -1]) { const o = (sd > 0 ? e.cl : e.cr) + 1.1, x = p[0] + t[1] * o * sd, z = p[1] - t[0] * o * sd; if (nearInter([x, z], 0) || nearNode(e, d) || marks.cw.some(c => Math.hypot(c.c[0] - x, c.c[1] - z) < c.w / 2 + 3.5)) continue; if (okGround(x, z, 1.6) && free(x, z, 7)) { plant(x, z, /玉名|高森/.test(e.name) ? 2 : e.name === '国道3号' ? 1 : 2, .75 + rnd() * .3); ok = true } } nxt = d + (ok ? 9.5 : 2) }) }
 for (const [id, t] of ntag) if (t.natural === 'tree') { const p = nodes.get(id); if (inside(p, 5) && okGround(p[0], p[1], .5) && free(p[0], p[1], 4)) plant(p[0], p[1], 0, .8 + rnd() * .4) }
-const street = trees.length; const dens = boxBlur(boxBlur(veg, 4), 4)
+const street = trees.length; seed = 89497236 /* so that a change to one street does not replant all the parks */; const dens = boxBlur(boxBlur(veg, 4), 4)
 const cand = []; for (let y = 8; y < MZ - 8; y += 4) for (let x = 8; x < MX - 8; x += 4) { const i = y * MX + x; if (dens[i] > .3) { let l = 0; for (const o of [0, 5, -5, 5 * MX, -5 * MX]) l += ortho[(i + o) * 3 + 1]; l /= 5; if (l < 118) cand.push([dens[i] + (118 - l) / 200 + rnd() * .15, x, y]) } }
 cand.sort((a, b) => b[0] - a[0])
 for (const [sc, x, y] of cand) { const X = (x + rnd() * 3) * P + X0, Z = (y + rnd() * 3) * P + Z0, i = y * MX + x, pk = parkM[i] > 127; if (!okGround(X, Z, pk ? 1.8 : 1.2) || roadS[i] > (pk ? 1.2 : -.3) || slopeAt(X, Z) > .75) continue; const s = pk ? .8 + rnd() * .55 : .4 + rnd() * .3; if (!free(X, Z, pk ? 5.2 + s * 2 : 4)) continue; const r = ortho[i * 3], g = ortho[i * 3 + 1], b = ortho[i * 3 + 2]; const kind = r > g * 1.02 ? (rnd() < .5 ? 3 : 1) : rnd() < .72 ? 0 : rnd() < .5 ? 3 : 2; plant(X, Z, kind, s) }
-for (let i = trees.length - 1; i >= 0; i--) if (trees[i][0] > 744 && trees[i][0] < 1002 && Math.abs(sando(trees[i][0], trees[i][1])?.o ?? 99) < 10) trees.splice(i, 1) // fujisaki.ts plants the pines
+seed = 559369272; for (let i = trees.length - 1; i >= 0; i--) if (trees[i][0] > 744 && trees[i][0] < 1002 && Math.abs(sando(trees[i][0], trees[i][1])?.o ?? 99) < 10) trees.splice(i, 1) // fujisaki.ts plants the pines
 console.log('trees', trees.length, 'street', street)
 
 // =================================================== street furniture
@@ -337,12 +348,13 @@ const world = {
   nodes: gnodes.map(g => r2(g.p)), edges: edges.map(e => ({ a: e.a, b: e.b, h: isPed(e) ? 'ped' : isDrive(e) ? e.hw : 'foot', o: e.one, n: e.name ? str(e.name) : -1, p: resample(e.pts, 4).flatMap(r2), nl: e.nl || 0, cl: +(e.cl || 0).toFixed(2), cr: +(e.cr || 0).toFixed(2), sw: +(e.sw || 0).toFixed(2), l: +e.mL.toFixed(1), r: +e.mR.toFixed(1), br: e.bridge, cv: e.cov, d: majorDual(e) ? 1 : 0 })),
   bridges: bridges.map(b => ({ ...b, pts: b.pts.map(p => p.map(v => +v.toFixed(2))) })), arcades: arcades.map(a => ({ l: a.loops[0].flatMap(r2), t: +a.top.toFixed(2) })),
   arcLines: edges.filter(e => e.cov && /下通|上通|新市街/.test(e.name)).map(e => ({ n: e.name, p: e.s.flatMap(r2), l: e.mL, r: e.mR })),
-  inter: inter.map(q => ({ c: r2(q.c), r: +q.r.toFixed(1) })), signals: signals.map(s => ({ ...s, p: undefined, far: undefined, d: +s.d.toFixed(2), t: r2(s.t) })),
+  inter: inter.map(q => ({ c: r2(q.c), r: +q.r.toFixed(1), s: q.s, k: q.s && [[1245.6, -764], [1267.6, -766], [1268.6, -751.8], [1267.8, -748.4], [1246, -746], [1248.6, -743.2]] })), signals: signals.map(s => ({ ...s, p: undefined, far: undefined, d: +s.d.toFixed(2), t: r2(s.t) })),
   curbs: curbs.map(l => l.flatMap(r2)), eline: eline.map(l => l.flatMap(r2)), marks: { cw: marks.cw.map(c => ({ c: r2(c.c), t: r2(c.t), w: +c.w.toFixed(2), d: c.d, s: c.sig })), stop: marks.stop.map(s => [...r2(s.a), ...r2(s.b)]), tomare: marks.tomare.map(t => [...r2(t.p), ...r2(t.t), +t.w.toFixed(2)]), dash: marks.dash.map(l => l.flatMap(r2)), center: marks.center.map(l => l.flatMap(r2)) },
   far: blFar.flatMap(q => parts(q).map(p => ({ t: +p.top.toFixed(1), g: +q.y0.toFixed(1), l: p.loops[0].flatMap(v => [Math.round(v[0] * 10), Math.round(v[1] * 10)]) }))),
   trees, props: Object.fromEntries(Object.entries(props).map(([k, v]) => [k, k === 'pole' ? v.map(l => l.map(q => q.map(x => +x.toFixed(2)))) : v.map(q => q.map(x => +x.toFixed(2)))])), parked,
   tram: { e: clipIn(tramE).flatMap(r2), w: clipIn(tramW).flatMap(r2), be: clipIn(tramBE).flatMap(r2), bw: clipIn(tramBW).flatMap(r2), spur: [clipIn(spurE).flatMap(r2), clipIn(spurW).flatMap(r2)], stops: stops.map(s => ({ ...s, p: r2(s.p) })) }, buildings: bOut,
 }
+if (process.argv.includes('--kokai')) for (let z = -772; z <= -734; z += 1) { let l = String(z).padStart(5) + ' '; for (let x = 1232; x <= 1286; x++) { const v = sampleA(carS, x, z); l += bAt(x, z) >= 0 ? 'B' : v > 0 ? '.' : v > -1 ? '+' : '#' } console.log(l) }
 const gz = (f, b) => { const z = zlib.gzipSync(b, { level: 9 }); fs.writeFileSync(OUT + '/' + f, z); console.log(f, (z.length / 1024).toFixed(0) + ' KB') }
 gz('world.bin', Buffer.from(JSON.stringify(world)))
 // heights: cm, row-delta encoded int16; water as separate layer

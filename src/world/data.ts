@@ -11,7 +11,7 @@ export interface Stop { n: string; en: string; ref?: string; p: [number, number]
 export interface WorldJson {
   x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; s: number; live: [number, number, number, number][]; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
   arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
-  inter: { c: [number, number]; r: number }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
+  inter: { c: [number, number]; r: number; /** scramble crossing */ s?: 1; /** its corners, where people wait */ k?: [number, number][] }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
   far: { t: number; g: number; l: number[] }[]; trees: [x: number, z: number, kind: number, scale: number, y?: number, yaw?: number][]
   props: { pole: number[][][]; lamp: number[][]; vend: number[][]; bus: number[][]; bike: number[][]; sign: number[][]; guard: number[][] }
