@@ -17,7 +17,7 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
   const splatB = await loadTex('data/splatB.webp')
   // normals baked from the full-resolution grid so every LOD shades identically
   const nd = new Uint8Array(n * nz * 4)
-  for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) { const k = j * n + i, dx = w.h[j * n + Math.max(0, i - 1)] - w.h[j * n + Math.min(n - 1, i + 1)], dz = w.h[Math.max(0, j - 1) * n + i] - w.h[Math.min(nz - 1, j + 1) * n + i], ny = 2 * S, L = Math.hypot(dx, dz, ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
+  for (let j = 0, A = w.h, ny = 2 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 4] = 127.5 + dx / L * 127.5; nd[k * 4 + 1] = 127.5 + dz / L * 127.5; nd[k * 4 + 3] = 255 }
   const nt = new THREE.DataTexture(nd, n, nz); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true
   const mat = groundMaterial({ tA: { value: splatA }, tB: { value: splatB }, tN: { value: nt }, tO: { value: g.ortho }, mA: { value: g.matA }, mN: { value: g.matN } })
   const idxFor = (st: number) => { // grid + skirt

@@ -1,6 +1,6 @@
 // World data schema + spatial queries (terrain height, surface type, bridges).
 import * as THREE from 'three'
-import { fetchBin, fetchJson, loadBitmap, pixels } from '../core/assets'
+import { fetchBin, fetchJson, loadBitmap, loadPixels } from '../core/assets'
 import { Path, clamp, pointInPoly } from '../core/mathx'
 export interface Edge { a: number; b: number; h: string; o: number; n: number; p: number[]; nl: number; cl: number; cr: number; sw: number; l: number; r: number; br: number; cv: number; d: number }
 export interface Bridge { pts: [number, number, number][]; l: number; r: number; sw: number; foot: number; major: number; name: string }
@@ -21,24 +21,25 @@ interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, numb
 /** Walkable floor above the terrain: a terrace, a stair or a footbridge. */
 export interface Deck { l: number[]; y: (x: number, z: number) => number; box: [number, number, number, number] }
 export class World {
-  readonly decks: Deck[] = []; private deckBox: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9]
+  readonly decks: Deck[] = []; private over = new Map<number, { b: BridgeRt[]; d: Deck[] }>() // what spans each 16 m cell
+  private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
   readonly h: Float32Array; readonly wy: Float32Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
   splat!: Uint8ClampedArray // carriageway sdf (R), road (G), tram bed (B), half a metre per texel
   splatBmp!: ImageBitmap
   constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
     const n = j.nx, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Float32Array(n * j.nz); for (let y = 0; y < j.nz; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v / 100 } } return o }
     this.h = dec(height); this.wy = dec(water); this.paths = j.edges.map(e => new Path(e.p))
-    this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } })
+    this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } }); for (const b of this.bridges) this.span(b.box, c => c.b.push(b))
   }
   static async load(): Promise<World> {
-    const [j, h, w, s] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp')])
-    const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = pixels(s); return wd
+    const [j, h, w, s, px] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap('data/splatA.webp'), loadPixels('data/splatA.webp')])
+    const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = px; return wd
   }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
   readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number }[] = [] /* people who keep a stall */; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
-    this.decks.push({ l, y: typeof y === 'number' ? () => y : y, box: b }); const B = this.deckBox; B[0] = Math.min(B[0], b[0]); B[1] = Math.min(B[1], b[1]); B[2] = Math.max(B[2], b[2]); B[3] = Math.max(B[3], b[3])
+    const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
   }
   /** Inside the built-up area, m metres from its edge. */
   live(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
@@ -53,8 +54,8 @@ export class World {
   waterAt(x: number, z: number): number | null { const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v }
   /** Walkable/drivable height; bridge decks win when the query is above (or not far below) them. */
   groundAt(x: number, z: number, y = 1e9): number {
-    let g = this.heightAt(x, z)
-    for (const b of this.bridges) {
+    let g = this.heightAt(x, z); const o = this.over.get((Math.floor(x / 16) + 512) * 1024 + Math.floor(z / 16) + 512); if (!o) return g
+    for (const b of o.b) {
       if (x < b.box[0] || z < b.box[1] || x > b.box[2] || z > b.box[3]) continue
       const { d, s } = b.path.nearest(x, z); if (d > Math.max(b.l, b.r)) continue
       if (s <= .01 || s >= b.path.length - .01) continue
@@ -62,7 +63,7 @@ export class World {
       const i = b.path.seg(s), t = (s - b.path.acc[i]) / (b.path.acc[i + 1] - b.path.acc[i] || 1), dy = b.ys[i] + (b.ys[i + 1] - b.ys[i]) * t
       if (y > dy - 1.6) g = Math.max(g, dy)
     }
-    const B = this.deckBox; if (x > B[0] && z > B[1] && x < B[2] && z < B[3]) for (const d of this.decks) { const b = d.box; if (x < b[0] || z < b[1] || x > b[2] || z > b[3] || !pointInPoly(x, z, d.l)) continue; const dy = d.y(x, z); if (y > dy - .9) g = Math.max(g, dy) }
+    for (const d of o.d) { const b = d.box; if (x < b[0] || z < b[1] || x > b[2] || z > b[3] || !pointInPoly(x, z, d.l)) continue; const dy = d.y(x, z); if (y > dy - .9) g = Math.max(g, dy) }
     return g
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }

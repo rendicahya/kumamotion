@@ -8,6 +8,8 @@ export interface Dir { id: number; e: number; rev: boolean; from: number; to: nu
 export interface Leg { path: Path; dir: Dir | null; lane: number; turn: number; stopAt: number }
 export class RoadNet {
   readonly dirs: (Dir | null)[] = []; readonly out: number[][]; readonly clr: number[]; private turns = new Map<string, Leg>()
+  private mid: Float64Array | null = null // centre and half length of every edge, to pass over the far ones quickly
+  private mids() { if (this.mid) return this.mid; const m = this.mid = new Float64Array(this.dirs.length * 3); this.dirs.forEach((d, i) => { if (!d) { m[i * 3] = 1e9; return } const o = d.lanes[0].at(d.len / 2); m[i * 3] = o[0]; m[i * 3 + 1] = o[1]; m[i * 3 + 2] = d.len / 2 }); return m }
   private bad = new Set<number>(); // turns (from * 65536 + to) no car fits through
   constructor(readonly w: World, phaseOf: number[], private col: Collider | null = null) {
     const J = w.j, E = J.edges, ok = (i: number) => E[i].h in CLASS && !E[i].cv && w.str(E[i].n) !== '子飼商店街' /* the market lane belongs to shoppers */; this.out = J.nodes.map(() => []); this.clr = J.nodes.map(() => 2.2)
@@ -45,10 +47,10 @@ export class RoadNet {
     const cr = p[3] * q[2] - p[2] * q[3], dt = p[2] * q[2] + p[3] * q[3]; t = { path: this.fit(new Path(pts), true, this.deck(a, b)).path, dir: null, lane: lb, turn: dt > .8 ? 0 : cr > 0 ? 1 : -1, stopAt: -1 }; this.turns.set(k, t); return t // +1 left, −1 right
   }
   /** Distance from a parked box (half length hl, half width hw) to the closest drivable lane line. */
-  laneGap(x: number, z: number, yaw: number, hl: number, hw: number): number { let m = 1e9; const s = Math.sin(yaw), c = Math.cos(yaw); for (const d of this.dirs) { if (!d || !d.main) continue; const o = d.lanes[0].at(d.len / 2); if (Math.hypot(o[0] - x, o[1] - z) > d.len / 2 + 16) continue; for (const l of d.lanes) for (const [f, k] of [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]) m = Math.min(m, l.nearest(x + s * f + c * k, z + c * f - s * k).d) } return m }
+  laneGap(x: number, z: number, yaw: number, hl: number, hw: number): number { let m = 1e9; const s = Math.sin(yaw), c = Math.cos(yaw), M = this.mids(); for (let i = 0; i < this.dirs.length; i++) { const dx = M[i * 3] - x, dz = M[i * 3 + 1] - z, r = M[i * 3 + 2] + 16; if (dx > r || dx < -r || dz > r || dz < -r) continue; const d = this.dirs[i]!; if (!d.main || Math.hypot(dx, dz) > r) continue; for (const l of d.lanes) for (const [f, k] of [[0, 0], [hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw]]) m = Math.min(m, l.nearest(x + s * f + c * k, z + c * f - s * k).d) } return m }
   nearestDir(x: number, z: number, hx = 0, hz = 0, main = false): { d: Dir; s: number; dist: number; lane: number } | null {
     let best = 1e9, r: { d: Dir; s: number; dist: number; lane: number } | null = null
-    for (const d of this.dirs) { if (!d || (main && !d.main)) continue; const m = d.lanes[0].at(d.len / 2); if (Math.hypot(m[0] - x, m[1] - z) > d.len / 2 + (main ? 400 : 60)) continue; d.lanes.forEach((l, k) => { const q = l.nearest(x, z); let c = q.d; if (hx || hz) { const o = l.at(q.s), dt = o[2] * hx + o[3] * hz; if (dt < 0) c += (main ? 18 : 4) - dt * 4 } if (c < best) { best = c; r = { d, s: q.s, dist: q.d, lane: k } } }) }
+    const M = this.mids(); for (let i = 0; i < this.dirs.length; i++) { const d = this.dirs[i]; if (!d || (main && !d.main)) continue; if (Math.hypot(M[i * 3] - x, M[i * 3 + 1] - z) > M[i * 3 + 2] + (main ? 400 : 60)) continue; d.lanes.forEach((l, k) => { const q = l.nearest(x, z); let c = q.d; if (hx || hz) { const o = l.at(q.s), dt = o[2] * hx + o[3] * hz; if (dt < 0) c += (main ? 18 : 4) - dt * 4 } if (c < best) { best = c; r = { d, s: q.s, dist: q.d, lane: k } } }) }
     return r
   }
   /** A* over directed edges → list of dir ids from a to the edge nearest the goal. */
@@ -77,8 +79,9 @@ export class WalkNet {
   }
   /** Parked bicycles stay off stairs, corners and walking lines: moved aside where there is room, else taken away. */
   tidy<T extends number[]>(bikes: T[]): T[] {
+    const N = this.walks.length, M = new Float64Array(N * 3); this.walks.forEach((w, i) => { const m = w.path.at(w.path.length / 2); M[i * 3] = m[0]; M[i * 3 + 1] = m[1]; M[i * 3 + 2] = w.path.length / 2 + 2 })
     return bikes.filter(b => { if (this.w.groundAt(b[0], b[1]) - this.w.heightAt(b[0], b[1]) > .35) return false
-      for (let k = 0; k < 2; k++) { let d = 1.05, px = 0, pz = 0; for (const w of this.walks) { const m = w.path.at(w.path.length / 2); if (Math.hypot(m[0] - b[0], m[1] - b[1]) > w.path.length / 2 + 2) continue; if (!k) for (const e of [0, 1e9]) { const o = w.path.at(e); if (Math.hypot(o[0] - b[0], o[1] - b[1]) < 3.6) return false } const q = w.path.nearest(b[0], b[1]); if (q.d < d) { d = q.d; const o = w.path.at(q.s); px = o[0]; pz = o[1] } } if (d >= 1.05) return true
+      for (let k = 0; k < 2; k++) { let d = 1.05, px = 0, pz = 0; for (let i = 0; i < N; i++) { const dx = M[i * 3] - b[0], dz = M[i * 3 + 1] - b[1], r = M[i * 3 + 2]; if (dx > r || dx < -r || dz > r || dz < -r || Math.hypot(dx, dz) > r) continue; const w = this.walks[i]; if (!k) for (const e of [0, 1e9]) { const o = w.path.at(e); if (Math.hypot(o[0] - b[0], o[1] - b[1]) < 3.6) return false } const q = w.path.nearest(b[0], b[1]); if (q.d < d) { d = q.d; const o = w.path.at(q.s); px = o[0]; pz = o[1] } } if (d >= 1.05) return true
         if (k) return false; const l = d > .05 ? d : 1, x = px + (b[0] - px) / l * 1.12, z = pz + (b[1] - pz) / l * 1.12, y = this.w.groundAt(x, z); if (d <= .05 || !this.col.free(x, z, .3, y, 1.2) || this.w.carriage(x, z) > -.2 && this.w.carriage(b[0], b[1]) <= -.2) return false; b[0] = x; b[1] = z }
       return true })
   }

@@ -1,5 +1,5 @@
 // Geometry accumulator + the "solid" uber material (vertex colour × texture-array layer) used for everything man-made that is not a facade.
-import { toI8, toU8 } from '../core/mathx'
+import { Norm8, bytes, col8, f32, u8, u32 } from '../core/grow'
 import * as THREE from 'three'
 import type { GroundTextures } from '../world/terrain'
 import { stdMat } from './shared'
@@ -7,39 +7,49 @@ export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 
 export type RGB = [number, number, number]
 type P3 = readonly [number, number, number]
 export class Geo {
-  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; l: number[] = []; i: number[] = []
+  p = f32(); n = new Norm8(); u = f32(); c = col8(); l = u8(); i = u32()
   get verts() { return this.p.length / 3 }
-  private v(p: P3, n: P3, u: number, v: number, c: RGB, l: number) { this.p.push(p[0], p[1], p[2]); this.n.push(n[0], n[1], n[2]); this.u.push(u, v); this.c.push(c[0], c[1], c[2]); this.l.push(l) }
+  private v(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, c: RGB, l: number) {
+    const P = this.p, N = this.n, U = this.u, C = this.c, L = this.l; if (P.length + 3 > P.a.length) P.room(3); if (N.length + 3 > N.a.length) N.room(3); if (U.length + 2 > U.a.length) U.room(2); if (C.length + 3 > C.a.length) C.room(3); if (L.length + 1 > L.a.length) L.room(1)
+    let k = P.length; P.a[k] = x; P.a[k + 1] = y; P.a[k + 2] = z; P.length = k + 3; k = N.length; N.a[k] = Math.round(nx * 127); N.a[k + 1] = Math.round(ny * 127); N.a[k + 2] = Math.round(nz * 127); N.length = k + 3
+    k = U.length; U.a[k] = u; U.a[k + 1] = v; U.length = k + 2; k = C.length; C.a[k] = c[0] * 255; C.a[k + 1] = c[1] * 255; C.a[k + 2] = c[2] * 255; C.length = k + 3; L.a[L.length++] = l
+  }
+  private six(o: number) { const I = this.i; if (I.length + 6 > I.a.length) I.room(6); const k = I.length, a = I.a; a[k] = o; a[k + 1] = o + 1; a[k + 2] = o + 2; a[k + 3] = o; a[k + 4] = o + 2; a[k + 5] = o + 3; I.length = k + 6 }
   /** a→b→c→d counter-clockwise seen from outside; uv in metres along ab / ad. */
   quad(a: P3, b: P3, c: P3, d: P3, col: RGB, layer = 0, uv?: [number, number, number, number]) {
-    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ad = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = norm(cross(ab, ad)), o = this.verts, U = Math.hypot(...ab), V = Math.hypot(...ad), [u0, v0, u1, v1] = uv ?? [0, 0, U, V]
-    this.v(a, n, u0, v0, col, layer); this.v(b, n, u1, v0, col, layer); this.v(c, n, u1, v1, col, layer); this.v(d, n, u0, v1, col, layer); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3)
+    const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], X = d[0] - a[0], Y = d[1] - a[1], Z = d[2] - a[2]; let nx = y * Z - z * Y, ny = z * X - x * Z, nz = x * Y - y * X; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l
+    const o = this.verts, u0 = uv ? uv[0] : 0, v0 = uv ? uv[1] : 0, u1 = uv ? uv[2] : Math.hypot(x, y, z), v1 = uv ? uv[3] : Math.hypot(X, Y, Z)
+    this.v(a[0], a[1], a[2], nx, ny, nz, u0, v0, col, layer); this.v(b[0], b[1], b[2], nx, ny, nz, u1, v0, col, layer); this.v(c[0], c[1], c[2], nx, ny, nz, u1, v1, col, layer); this.v(d[0], d[1], d[2], nx, ny, nz, u0, v1, col, layer); this.six(o)
   }
   /** quad with per-corner normals (smooth curved surfaces) */
-  quadN(q: [P3, P3, P3, P3], ns: [P3, P3, P3, P3], uv: number[], col: RGB, layer = 0) { const o = this.verts; for (let k = 0; k < 4; k++) this.v(q[k], ns[k], uv[k * 2], uv[k * 2 + 1], col, layer); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3) }
-  tri(a: P3, b: P3, c: P3, col: RGB, layer = 0) { const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = norm(cross(ab, ac)), o = this.verts, U = Math.hypot(...ab), e = ab.map(v => v / (U || 1)), t = ac[0] * e[0] + ac[1] * e[1] + ac[2] * e[2], h = Math.sqrt(Math.max(0, ac[0] ** 2 + ac[1] ** 2 + ac[2] ** 2 - t * t)); this.v(a, n, 0, 0, col, layer); this.v(b, n, U, 0, col, layer); this.v(c, n, t, h, col, layer); this.i.push(o, o + 1, o + 2) }
+  quadN(q: [P3, P3, P3, P3], ns: [P3, P3, P3, P3], uv: number[], col: RGB, layer = 0) { const o = this.verts; for (let k = 0; k < 4; k++) { const p = q[k], n = ns[k]; this.v(p[0], p[1], p[2], n[0], n[1], n[2], uv[k * 2], uv[k * 2 + 1], col, layer) } this.six(o) }
+  tri(a: P3, b: P3, c: P3, col: RGB, layer = 0) {
+    const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], X = c[0] - a[0], Y = c[1] - a[1], Z = c[2] - a[2]; let nx = y * Z - z * Y, ny = z * X - x * Z, nz = x * Y - y * X; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l
+    const o = this.verts, U = Math.hypot(x, y, z), k = U || 1, t = X * (x / k) + Y * (y / k) + Z * (z / k), h = Math.sqrt(Math.max(0, X ** 2 + Y ** 2 + Z ** 2 - t * t)); this.v(a[0], a[1], a[2], nx, ny, nz, 0, 0, col, layer); this.v(b[0], b[1], b[2], nx, ny, nz, U, 0, col, layer); this.v(c[0], c[1], c[2], nx, ny, nz, t, h, col, layer)
+    const I = this.i; if (I.length + 3 > I.a.length) I.room(3); I.a[I.length++] = o; I.a[I.length++] = o + 1; I.a[I.length++] = o + 2
+  }
   /** Oriented box: centre x,z, base y, half extents along local x/z, yaw r. faces: which to draw (default all but bottom). */
   box(x: number, y: number, z: number, hx: number, h: number, hz: number, r: number, col: RGB, layer = 0, o: { top?: RGB; topLayer?: number; bottom?: boolean } = {}) {
-    const c = Math.cos(r), s = Math.sin(r), q = (a: number, b: number, Y: number): P3 => [x + a * c + b * s, Y, z - a * s + b * c], t = y + h
-    this.quad(q(-hx, hz, y), q(hx, hz, y), q(hx, hz, t), q(-hx, hz, t), col, layer); this.quad(q(hx, -hz, y), q(-hx, -hz, y), q(-hx, -hz, t), q(hx, -hz, t), col, layer)
-    this.quad(q(hx, hz, y), q(hx, -hz, y), q(hx, -hz, t), q(hx, hz, t), col, layer); this.quad(q(-hx, -hz, y), q(-hx, hz, y), q(-hx, hz, t), q(-hx, -hz, t), col, layer)
-    this.quad(q(-hx, hz, t), q(hx, hz, t), q(hx, -hz, t), q(-hx, -hz, t), o.top ?? col, o.topLayer ?? layer); if (o.bottom) this.quad(q(-hx, -hz, y), q(hx, -hz, y), q(hx, hz, y), q(-hx, hz, y), col, layer)
+    const c = Math.cos(r), s = Math.sin(r), t = y + h, q = (a: number, b: number, Y: number): P3 => [x + a * c + b * s, Y, z - a * s + b * c]
+    const A = q(-hx, hz, y), B = q(hx, hz, y), C = q(hx, -hz, y), D = q(-hx, -hz, y), a: P3 = [A[0], t, A[2]], b: P3 = [B[0], t, B[2]], e: P3 = [C[0], t, C[2]], d: P3 = [D[0], t, D[2]]
+    this.quad(A, B, b, a, col, layer); this.quad(C, D, d, e, col, layer); this.quad(B, C, e, b, col, layer); this.quad(D, A, a, d, col, layer); this.quad(a, b, e, d, o.top ?? col, o.topLayer ?? layer); if (o.bottom) this.quad(D, C, B, A, col, layer)
   }
   cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, seg: number, col: RGB, layer = 0, cap = true) {
-    for (let k = 0; k < seg; k++) { const a = k / seg * Math.PI * 2, b = (k + 1) / seg * Math.PI * 2, A: P3 = [Math.sin(a), 0, Math.cos(a)], B: P3 = [Math.sin(b), 0, Math.cos(b)], per = Math.PI * 2 * r0; this.quadN([[x + A[0] * r0, y, z + A[2] * r0], [x + B[0] * r0, y, z + B[2] * r0], [x + B[0] * r1, y + h, z + B[2] * r1], [x + A[0] * r1, y + h, z + A[2] * r1]], [A, B, B, A], [k / seg * per, 0, (k + 1) / seg * per, 0, (k + 1) / seg * per, h, k / seg * per, h], col, layer); if (cap && r1 > .01) this.tri([x, y + h, z], [x + A[0] * r1, y + h, z + A[2] * r1], [x + B[0] * r1, y + h, z + B[2] * r1], col, layer) }
+    const per = Math.PI * 2 * r0, top: P3 = [x, y + h, z]; let sa = Math.sin(0), ca = Math.cos(0)
+    for (let k = 0; k < seg; k++) { const b = (k + 1) / seg * Math.PI * 2, sb = Math.sin(b), cb = Math.cos(b), o = this.verts, u = k / seg * per, U = (k + 1) / seg * per; this.v(x + sa * r0, y, z + ca * r0, sa, 0, ca, u, 0, col, layer); this.v(x + sb * r0, y, z + cb * r0, sb, 0, cb, U, 0, col, layer); this.v(x + sb * r1, y + h, z + cb * r1, sb, 0, cb, U, h, col, layer); this.v(x + sa * r1, y + h, z + ca * r1, sa, 0, ca, u, h, col, layer); this.six(o); if (cap && r1 > .01) this.tri(top, [x + sa * r1, y + h, z + ca * r1], [x + sb * r1, y + h, z + cb * r1], col, layer); sa = sb; ca = cb }
   }
   /** Tube between two points. */
   rod(a: P3, b: P3, r: number, col: RGB, layer = 0, seg = 6) {
-    const d = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), up: P3 = Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0], s = norm(cross(d, up)), t = cross(s, d), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
-    for (let k = 0; k < seg; k++) { const f = (q: number): P3 => { const w = q / seg * Math.PI * 2; return [s[0] * Math.cos(w) + t[0] * Math.sin(w), s[1] * Math.cos(w) + t[1] * Math.sin(w), s[2] * Math.cos(w) + t[2] * Math.sin(w)] }, A = f(k), B = f(k + 1); this.quadN([[a[0] + B[0] * r, a[1] + B[1] * r, a[2] + B[2] * r], [a[0] + A[0] * r, a[1] + A[1] * r, a[2] + A[2] * r], [b[0] + A[0] * r, b[1] + A[1] * r, b[2] + A[2] * r], [b[0] + B[0] * r, b[1] + B[1] * r, b[2] + B[2] * r]], [B, A, A, B], [0, 0, 1, 0, 1, len, 0, len], col, layer) }
+    const d = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), up: P3 = Math.abs(d[1]) > .9 ? [1, 0, 0] : [0, 1, 0], s = norm(cross(d, up)), t = cross(s, d), len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), f = (q: number): P3 => { const w = q / seg * Math.PI * 2, c = Math.cos(w), n = Math.sin(w); return [s[0] * c + t[0] * n, s[1] * c + t[1] * n, s[2] * c + t[2] * n] }; let A = f(0)
+    for (let k = 0; k < seg; k++) { const B = f(k + 1), o = this.verts; this.v(a[0] + B[0] * r, a[1] + B[1] * r, a[2] + B[2] * r, B[0], B[1], B[2], 0, 0, col, layer); this.v(a[0] + A[0] * r, a[1] + A[1] * r, a[2] + A[2] * r, A[0], A[1], A[2], 1, 0, col, layer); this.v(b[0] + A[0] * r, b[1] + A[1] * r, b[2] + A[2] * r, A[0], A[1], A[2], 1, len, col, layer); this.v(b[0] + B[0] * r, b[1] + B[1] * r, b[2] + B[2] * r, B[0], B[1], B[2], 0, len, col, layer); this.six(o); A = B }
   }
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null
-    const g = new THREE.BufferGeometry(), n = this.verts
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
-    g.setAttribute('color', new THREE.BufferAttribute(toU8(this.c), 3, true)); g.setAttribute('aL', new THREE.BufferAttribute(new Uint8Array(this.l), 1))
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere(); g.computeBoundingBox()
-    this.p = []; this.n = []; this.u = []; this.c = []; this.l = []; this.i = []; return g
+    const g = new THREE.BufferGeometry(), n = this.verts, I = this.i.done()
+    g.setAttribute('position', new THREE.BufferAttribute(this.p.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.done(), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.done(), 2))
+    g.setAttribute('color', new THREE.BufferAttribute(bytes(this.c), 3, true)); g.setAttribute('aL', new THREE.BufferAttribute(this.l.done(), 1))
+    g.setIndex(new THREE.BufferAttribute(n > 65535 ? I : Uint16Array.from(I), 1)); g.computeBoundingSphere(); g.computeBoundingBox()
+    this.p = f32(); this.n = new Norm8(); this.u = f32(); this.c = col8(); this.l = u8(); this.i = u32(); return g
   }
 }
 export const cross = (a: ArrayLike<number>, b: ArrayLike<number>): [number, number, number] => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

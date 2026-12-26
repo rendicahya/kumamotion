@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import facades from '../data/facades.json'
 import signs from '../data/signs.json'
 import { loadArray, loadTex } from '../core/assets'
-import { hash, pointInPoly, rng, toI8, toU8 } from '../core/mathx'
+import { hash, pointInPoly, rng, toI8 } from '../core/mathx'
+import { Norm8, bytes, col8, f32, u32 } from '../core/grow'
 import { stdMat } from '../gfx/shared'
 import { Geo, L, meshOf, type RGB } from '../gfx/solid'
 import type { QualityProfile } from '../core/settings'
@@ -17,7 +18,7 @@ export const F = (n: string) => Math.max(0, order.indexOf(n))
 export type Rect = [number, number, number, number]
 export const SIGN = signs as unknown as { w: number; h: number; shops: number; shopF: number[]; blade: Rect[]; fascia: Rect[]; board: Rect[]; sq: Rect[]; banner: Rect[]; goods: Rect[]; price: Rect[]; market: Rect[]; sub: Rect[]; hall: Rect[]; name: Record<string, Rect> }
 export class Quads { // generic textured quads: position, normal, uv, tint, layer/seed/use/flag, metres per uv
-  p: number[] = []; n: number[] = []; u: number[] = []; c: number[] = []; a: number[] = []; m: number[] = []; i: number[] = []
+  p = f32(); n = new Norm8(); u = f32(); c = col8(); a = f32(); m = f32(); i = u32()
   quad(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, nx: number, nz: number, uv: Rect, c: RGB, a: [number, number, number, number], m: [number, number]) {
     const o = this.p.length / 3; this.p.push(ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y1, az)
     for (let k = 0; k < 4; k++) { this.n.push(nx, 0, nz); this.c.push(c[0], c[1], c[2]); this.a.push(...a); this.m.push(...m) }
@@ -25,9 +26,9 @@ export class Quads { // generic textured quads: position, normal, uv, tint, laye
   }
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null; const g = new THREE.BufferGeometry(), n = this.p.length / 3
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2))
-    g.setAttribute('color', new THREE.BufferAttribute(toU8(this.c), 3, true)); g.setAttribute('aF', new THREE.BufferAttribute(new Float32Array(this.a), 4)); g.setAttribute('aM', new THREE.BufferAttribute(new Float32Array(this.m), 2))
-    g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g
+    const I = this.i.done(); g.setAttribute('position', new THREE.BufferAttribute(this.p.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n.done(), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.u.done(), 2))
+    g.setAttribute('color', new THREE.BufferAttribute(bytes(this.c), 3, true)); g.setAttribute('aF', new THREE.BufferAttribute(this.a.done(), 4)); g.setAttribute('aM', new THREE.BufferAttribute(this.m.done(), 2))
+    g.setIndex(new THREE.BufferAttribute(n > 65535 ? I : Uint16Array.from(I), 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g
   }
 }
 export class SignGeo { // atlas quads, authored as free-standing oriented rectangles

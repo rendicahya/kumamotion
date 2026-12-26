@@ -1,38 +1,64 @@
-// Asset loading: gz binaries (served raw by GitHub Pages) and image → texture helpers.
+// Asset loading: data files kept in the browser's cache storage, gz binaries (served raw by GitHub Pages) and image → texture helpers.
 import * as THREE from 'three'
+import type { Cut } from './image.worker'
 export const BASE = import.meta.env.BASE_URL
-export type Progress = (label: string, frac: number) => void
-let total = 0, done = 0
-let onP: Progress = () => {}
+/** File → content hash and size, filled in at build time; empty while developing. */
+declare const __ASSETS__: Record<string, [string, number]>
+const LIST = __ASSETS__, SHELF = 'kumamotion-assets', keyOf = (url: string) => BASE + url + (LIST[url] ? '?v=' + LIST[url][0] : '')
+// GitHub Pages lets a browser keep files for ten minutes only and forgets them all at every release. Storing them by content hash means each is downloaded once.
+const shelf: Promise<Cache | null> = typeof caches === 'undefined' || !Object.keys(LIST).length ? Promise.resolve(null) : caches.open(SHELF).catch(() => null)
+export type Progress = (got: number, all: number) => void
+let onP: Progress = () => {}, got = 0, net = false; const all = Object.values(LIST).reduce((a, v) => a + v[1], 0)
+/** Reports bytes received, only when something really has to be downloaded. */
 export const setProgress = (f: Progress) => { onP = f }
-const step = async <T>(label: string, p: Promise<T>): Promise<T> => { total++; const r = await p; done++; onP(label, done / Math.max(total, 1)); return r }
-async function get(url: string): Promise<Response> {
+const count = (n: number) => { got += n; if (net && all) onP(got, all) }
+const sha = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(v => v.toString(16).padStart(2, '0')).join('').slice(0, 16)
+async function download(url: string, cache: RequestCache): Promise<ArrayBuffer> {
+  const r = await fetch(keyOf(url), { cache }); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); if (!r.body || !LIST[url]) return r.arrayBuffer()
+  net = true; const parts: Uint8Array<ArrayBuffer>[] = [], rd = r.body.getReader(); let n = 0
+  try { for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; count(value.length) } } catch (e) { count(-n); throw e }
+  return new Blob(parts).arrayBuffer()
+}
+async function get(url: string): Promise<Blob> {
+  const m = LIST[url], c = await shelf
+  if (m && c) try { const hit = await c.match(keyOf(url)); if (hit) { const b = await hit.blob(); if (b.size === m[1]) { count(m[1]); return b } } } catch { /* unreadable: download again */ }
   for (let i = 0; ; i++) {
-    try { const r = await fetch(BASE + url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return r }
-    catch (e) { if (i >= 2) throw e; await new Promise(r => setTimeout(r, 500 * (i + 1))) }
+    try {
+      const b = await download(url, i ? 'reload' : 'default'); if (!m || !globalThis.crypto?.subtle) return new Blob([b])
+      const ok = await sha(b) === m[0]; if (!ok && i < 2) { count(-b.byteLength); throw new Error(`${url}: incomplete`) }
+      if (ok && c) c.put(keyOf(url), new Response(b)).catch(() => { /* storage full or refused: play without it */ }); return new Blob([b])
+    } catch (e) { if (i >= 2) throw e; await new Promise(r => setTimeout(r, 500 * (i + 1))) }
   }
 }
-export function fetchBin(url: string): Promise<ArrayBuffer> {
-  return step(url, (async () => {
-    const buf = await (await get(url)).arrayBuffer(), h = new Uint8Array(buf, 0, 2)
-    if (h[0] !== 0x1f || h[1] !== 0x8b) return buf // already decoded by the server
-    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  })())
+const pending = new Map<string, Promise<Blob>>()
+const pull = (url: string) => { let p = pending.get(url); if (!p) { p = get(url); p.catch(() => pending.delete(url)); pending.set(url, p) } return p }
+/** Asks for every data file straight away, the ones the city is built from first, instead of one stage at a time. */
+export function prefetch() { for (const u of ['data/world.bin', 'data/height.bin', 'data/water.bin', 'data/splatA.webp']) void pull(u); for (const u of Object.keys(LIST)) void pull(u) }
+/** Once the game runs: lets go of the raw files and drops stored ones that a newer release has replaced. */
+export async function tidy() { pending.clear(); const c = await shelf; if (!c) return; try { const keep = new Set(Object.keys(LIST).map(u => new URL(keyOf(u), location.href).href)); for (const k of await c.keys()) if (!keep.has(k.url)) await c.delete(k) } catch { /* nothing to tidy */ } }
+export async function fetchBin(url: string): Promise<ArrayBuffer> {
+  const b = await pull(url), h = new Uint8Array(await b.slice(0, 2).arrayBuffer())
+  if (h[0] !== 0x1f || h[1] !== 0x8b) return b.arrayBuffer() // already decoded by the server
+  return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 export const fetchJson = async <T>(url: string): Promise<T> => JSON.parse(new TextDecoder().decode(await fetchBin(url))) as T
-export const loadBitmap = (url: string): Promise<ImageBitmap> => step(url, (async () => createImageBitmap(await (await get(url)).blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))())
-export function pixels(b: ImageBitmap, x = 0, y = 0, w = b.width, h = b.height, W = w, H = h): Uint8ClampedArray {
-  const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true })!
-  g.imageSmoothingQuality = 'high'; g.drawImage(b, x, y, w, h, 0, 0, W, H); return g.getImageData(0, 0, W, H).data
+export const loadBitmap = async (url: string): Promise<ImageBitmap> => createImageBitmap(await pull(url), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+// Large images are unpacked by a few workers, so the city can go on being built meanwhile.
+const crew: { w: Worker; n: number }[] = []; let ticket = 0; const waiting = new Map<number, { ok: (d: Uint8Array<ArrayBuffer>) => void; no: (e: Error) => void }>()
+function hire() {
+  const free = crew.find(c => !c.n); if (free) return free; if (crew.length >= Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 4) - 1))) return crew.reduce((a, b) => a.n <= b.n ? a : b)
+  const c = { w: new Worker(new URL('./image.worker.ts', import.meta.url), { type: 'module' }), n: 0 }; crew.push(c)
+  c.w.onmessage = (e: MessageEvent<{ id: number; data?: Uint8Array<ArrayBuffer>; err?: string }>) => { const { id, data, err } = e.data, q = waiting.get(id); waiting.delete(id); c.n--; if (data) q?.ok(data); else q?.no(new Error(err)) }
+  c.w.onerror = e => { for (const q of waiting.values()) q.no(new Error(e.message || 'image worker')); waiting.clear() }; return c
 }
+const cut = async (url: string, o: Cut): Promise<Uint8Array<ArrayBuffer>> => { const blob = await pull(url), c = hire(), id = ++ticket; c.n++; return new Promise((ok, no) => { waiting.set(id, { ok, no }); c.w.postMessage({ id, blob, o }) }) }
+export const dismiss = () => { for (const c of crew) c.w.terminate(); crew.length = 0 }
+/** Raw RGBA of a whole image. */
+export const loadPixels = async (url: string) => { const d = await cut(url, {}); return new Uint8ClampedArray(d.buffer) }
 export interface ArrayOpts { w: number; h: number; layers: number; cols?: number; scale?: number; srgb?: boolean; aniso?: number }
 /** Cuts a grid/strip image into a mip-mapped texture array. */
 export async function loadArray(url: string, o: ArrayOpts): Promise<THREE.DataArrayTexture> {
-  const b = await loadBitmap(url), k = o.scale ?? 1, W = Math.round(o.w * k), H = Math.round(o.h * k), cols = o.cols ?? 1
-  const data = new Uint8Array(W * H * 4 * o.layers)
-  for (let i = 0; i < o.layers; i++) data.set(pixels(b, (i % cols) * o.w, Math.floor(i / cols) * o.h, o.w, o.h, W, H), i * W * H * 4)
-  b.close()
-  const t = new THREE.DataArrayTexture(data, W, H, o.layers)
+  const k = o.scale ?? 1, W = Math.round(o.w * k), H = Math.round(o.h * k), t = new THREE.DataArrayTexture(await cut(url, { w: o.w, h: o.h, layers: o.layers, cols: o.cols ?? 1, W, H }), W, H, o.layers)
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true
   t.colorSpace = o.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = o.aniso ?? 8; t.needsUpdate = true
