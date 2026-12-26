@@ -98,24 +98,35 @@ const PAL: Record<string, RGB[]> = {
   light: [[.95, .94, .91], [.9, .88, .83], [.93, .9, .85], [.86, .87, .87], [.98, .97, .95], [.88, .85, .79]],
   warm: [[.93, .85, .74], [.88, .78, .68], [.95, .9, .8], [.82, .74, .66], [.9, .82, .77]],
   grey: [[.82, .83, .84], [.75, .77, .79], [.88, .89, .9], [.7, .71, .72]],
-  brick: [[1, 1, 1], [.92, .86, .8], [.84, .72, .66], [1.0, .93, .86]],
+  /** what street photos show between the white blocks: brown and dark grey tile, beige, dusty pink */
+  deep: [[.55, .45, .38], [.44, .36, .31], [.42, .43, .45], [.7, .6, .5], [.78, .66, .6], [.58, .59, .6], [.74, .68, .56], [.36, .35, .35]],
+  brick: [[1, 1, 1], [.62, .52, .46], [.5, .42, .38], [.74, .56, .48], [.92, .86, .8], [.84, .72, .66], [1.0, .93, .86]],
 }
 const pick = <T,>(a: T[], r: number) => a[Math.min(a.length - 1, Math.floor(r * a.length))]
 interface Style { front: string; side: string; tint: RGB; use: number; shop: boolean; fh: number }
+/** Facades checked against street photos: centre of the building, reach, front, side, colour. */
+const SEEN: [number, number, number, string, string, RGB][] = [
+  [-270.4, 410.1, 34, 'alcblank', 'alcblank', [.62, .52, .44]], // civic hall: folded walls of brown tile
+  [-192.7, 417.7, 8, 'curtainblue', 'curtainblue', [.72, .73, .68]], // International Center: a curve of greenish glass between grey stone
+  [-192.3, 444, 8, 'punched', 'punched', [.52, .37, .34]], // the dark red block behind it
+  [1396.5, -2421, 12, 'siding', 'siding', [.8, .86, .79]], // Kita-Kumamoto station: pale green weatherboards
+  [291, 262, 17, 'ribbon', 'ribbon', [.84, .66, .63]], // pink stone on the corner of Kamitori
+]
+const seenStyle = (st: Style, x: number, z: number): Style => { const q = SEEN.find(q => Math.hypot(q[0] - x, q[1] - z) < q[2]); return q ? { ...st, front: q[3], side: q[4], tint: q[5] } : st }
 function styleOf(b: Building, h: number, area: number, r: () => number, name: string): Style {
   const u = b.u, res = u === 1 || u === 2, mix = u === 3 || u === 4 || u === 12, com = u === 5 || u === 15, off = u === 6 || u === 0 || u === 16, hot = u === 7, gov = u === 8 || u === 9
   const wood = b.s === 1 || (b.s === 5 && h < 10)
   if (/鶴屋/.test(name)) return { front: 'department', side: 'department', tint: [.98, .97, .94], use: 3, shop: true, fh: 4.4 }
   if (/市役所|市庁舎/.test(name)) return { front: 'cityhall', side: 'cityhall', tint: [1, 1, 1], use: 1, shop: false, fh: 3.7 }
   if (h > 8 && /警察|裁判所|病院|県庁|庁舎|合同|大学|学校|放送|郵便局|会館|センター/.test(name)) { const f = r() < .6 ? 'ribbon' : 'punched'; return { front: f, side: f, tint: pick(PAL.light, r()), use: 1, shop: false, fh: 3.7 } } // public buildings have windows all round
-  if (wood && h < 12) return { front: r() < .32 ? 'machiya' : 'siding', side: 'siding', tint: pick([...PAL.light, ...PAL.warm, [.66, .56, .46], [.55, .57, .58]] as RGB[], r()), use: 0, shop: mix || com, fh: 2.9 }
+  if (wood && h < 12) return { front: r() < .32 ? 'machiya' : 'siding', side: 'siding', tint: pick([...PAL.light, ...PAL.warm, [.66, .56, .46], [.55, .57, .58], [.45, .38, .32], [.62, .6, .55]] as RGB[], r()), use: 0, shop: mix || com, fh: 2.9 }
   if (hot) return { front: r() < .6 ? 'hotel' : 'punched', side: 'sideWin', tint: pick([...PAL.warm, ...PAL.light], r()), use: 2, shop: true, fh: 3.1 }
-  if (u === 2 || u === 4 || (res && h > 11)) { const br = r() < .38; return { front: br ? 'bricktile' : 'mansion', side: br ? 'bricktile' : 'mansion', tint: pick(br ? PAL.brick : [...PAL.light, ...PAL.warm], r()), use: 0, shop: u === 4, fh: 2.95 } }
+  if (u === 2 || u === 4 || (res && h > 11)) { const br = r() < .38; return { front: br ? 'bricktile' : 'mansion', side: br ? 'bricktile' : 'mansion', tint: pick(br ? PAL.brick : [...PAL.light, ...PAL.warm, ...PAL.deep], r()), use: 0, shop: u === 4, fh: 2.95 } }
   if (res) return { front: r() < .5 ? 'siding' : 'oldconcrete', side: 'siding', tint: pick([...PAL.light, ...PAL.warm], r()), use: 0, shop: false, fh: 2.9 }
   if (gov) return { front: r() < .5 ? 'ribbon' : 'punched', side: 'sideWin', tint: pick(PAL.light, r()), use: 1, shop: false, fh: 3.6 }
-  if (com && area > 900) return { front: pick(['department', 'metalpanel', 'fins', 'curtainblue'], r()), side: 'metalpanel', tint: pick([...PAL.light, ...PAL.grey], r()), use: 3, shop: true, fh: 4.2 }
+  if (com && area > 900) return { front: pick(['department', 'metalpanel', 'fins', 'curtainblue'], r()), side: 'metalpanel', tint: pick([...PAL.light, ...PAL.grey, ...PAL.deep], r()), use: 3, shop: true, fh: 4.2 }
   const f = h > 26 ? pick(['ribbon', 'punched', 'curtainblue', 'darkglass', 'fins', 'ribbon', 'hotel'], r()) : pick(['oldconcrete', 'ribbon', 'punched', 'oldconcrete', 'metalpanel', 'darkglass', 'bricktile', 'ribbon', 'punched', 'curtainblue'], r())
-  return { front: f, side: r() < .55 ? 'sideWin' : 'alcblank', tint: pick(f === 'bricktile' ? PAL.brick : [...PAL.light, ...PAL.grey, ...PAL.warm], r()), use: off ? 1 : 3, shop: com || mix || (off && r() < .55), fh: 3.45 }
+  return { front: f, side: r() < .55 ? 'sideWin' : 'alcblank', tint: pick(f === 'bricktile' ? PAL.brick : [...PAL.light, ...PAL.grey, ...PAL.warm, ...PAL.deep, ...PAL.deep], r()), use: off ? 1 : 3, shop: com || mix || (off && r() < .55), fh: 3.45 }
 }
 const area2 = (l: number[], st = 4) => { let s = 0; const n = l.length / st; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += l[i * st] * l[j * st + 1] - l[j * st] * l[i * st + 1] } return s / 2 }
 export interface CityOut { group: THREE.Group; lamps: LampSpot[]; roof: Float32Array; roofN: number; entrances: { x: number; z: number; nx: number; nz: number }[]; fronts: Front[] }
@@ -141,7 +152,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
     const mainP = ps.reduce((a, p) => Math.abs(area2(a.l[0])) > Math.abs(area2(p.l[0])) ? a : p), ml = mainP.l[0]
     let cx = 0, cz = 0; for (let i = 0; i < ml.length; i += 4) { cx += ml[i]; cz += ml[i + 1] } cx /= ml.length / 4; cz /= ml.length / 4
     if (skip(name, cx, cz, b)) continue
-    const A = Math.abs(area2(ml)), H = Math.max(...ps.map(p => p.t)) - mainP.g, st = styleOf(b, H, A, r, name), seed = (bi % 997) / 997, C = chunk(cx, cz), blades: { x: number; z: number; nx: number; nz: number; y: number; h: number }[] = []
+    const A = Math.abs(area2(ml)), H = Math.max(...ps.map(p => p.t)) - mainP.g, st = seenStyle(styleOf(b, H, A, r, name), cx, cz), seed = (bi % 997) / 997, C = chunk(cx, cz), blades: { x: number; z: number; nx: number; nz: number; y: number; h: number }[] = []
     for (const p of ps) {
       raster(p.l[0], p.t); const pa = Math.abs(area2(p.l[0])), h = p.t - p.g, house = (b.s === 1 || b.s === 5 || (b.u === 1 && h < 9)) && h < 11.5 && p.l.length === 1 && pa < 320 && pa > 14
       const rect = house ? minRect(p.l[0]) : null, gable = rect && pa / (rect.w * rect.d) > .7, top = gable ? p.t - Math.min(rect.w, rect.d) * .12 : p.t, par = !gable && h > 5 && pa > 25 ? (h > 9 ? 1.0 : .45) : 0
@@ -161,7 +172,7 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
         const shopH = Math.min(4, Math.max(3.1, (top - p.g) / Math.max(1, Math.round((top - p.g) / st.fh)) + .35))
         if (street && top - p.g > 2.6 && len > 2.4 && (st.shop || f === 4 || market)) {
           const np = Math.max(1, Math.round(len / 7.4)), ph = Math.min(shopH, top - p.g)
-          for (let k = 0; k < np; k++) { const u0 = k / np, u1 = (k + 1) / np, q = r(), closed = r() < (f === 4 ? .06 : market ? .16 : f === 3 ? .12 : .3); const X0 = x0 + (x1 - x0) * u0, Z0 = z0 + (z1 - z0) * u0, X1 = x0 + (x1 - x0) * u1, Z1 = z0 + (z1 - z0) * u1
+          for (let k = 0; k < np; k++) { const u0 = k / np, u1 = (k + 1) / np, q = r(), closed = r() < (f === 4 ? .06 : market ? x0 > 1030 && x0 < 1175 ? .22 : .48 : f === 3 ? .12 : .3); const X0 = x0 + (x1 - x0) * u0, Z0 = z0 + (z1 - z0) * u0, X1 = x0 + (x1 - x0) * u1, Z1 = z0 + (z1 - z0) * u1
             const layer = /鶴屋/.test(name) ? 18 : closed ? shopFor(X0, Z0, false, true) : len / np < 3.6 ? pick([8, 9, 19, 6, 1], q) : f === 2 && !market && q < .16 ? pick([14, 8, 9], q * 6) : shopFor(X0, Z0, f === 4)
             const gy = p.g, fh = SIGN.shopF[layer] / 512, v = 1 - fh, a4: [number, number, number, number] = [layer, seed, closed ? 0 : 1, 0]
             if (fh && len / np > 2.5) { // the name board stands proud of the wall and throws a shadow on the window

@@ -87,15 +87,22 @@ if(grass>.01){ vec3 a=untile(3.,vWP.xz*.42,n1); vec3 n2; vec3 b=untile(7.,vWP.xz
 if(lot>.01){ vec3 c=untile(0.,vWP.xz*.33,n1)*.85; col=mix(col,c,lot*(1.-grass)); dn=mix(dn,n1,lot*(1.-grass)); }
 // pavement
 float pave=rd*(1.-car)*(1.-arc);
-if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=t.rgb*1.12; float mj=smoothstep(.75,1.4,dr+dc+3.2); c=mix(c,c*vec3(1.05,.98,.9),mj*.5)*mix(.86,1.08,macro);
+if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=mix(t.rgb,vec3(dot(t.rgb,vec3(.333)))*vec3(1.04,1.,.95),.45)*.8; float mj=smoothstep(.75,1.4,dr+dc+3.2); c=mix(c,c*vec3(1.05,.98,.9),mj*.5)*mix(.86,1.08,macro);
  float ty=-dc; float strip=step(.95,ty)*step(ty,1.27)*smoothstep(.45,.6,dr); // yellow tactile paving
  if(strip>.0){ vec2 q=fract(p*vec2(3.3333))*5.; vec2 f=fract(q)-.5; float d=smoothstep(.34,.22,length(f)); vec3 y=vec3(.78,.55,.07)*mix(.72,1.,macro)*(.86+.2*d); c=mix(c,y,strip*.93); n1.xy+=f*d*strip*2.2*(1.-smoothstep(8.,25.,cd)); }
  float jt=1.-smoothstep(.0,.05,abs(ty-.17)); c*=1.-.25*jt;
- if(p.x>868.&&p.x<1366.&&p.y>-2336.&&p.y<-1768.){ c=untile(0.,p*.36,n1); c=vec3(dot(c,vec3(.333)))*vec3(1.42,1.37,1.28)*mix(.88,1.1,macro); } // paths in the Tsuboi river park are plain worn asphalt
+ if(p.x>868.&&p.x<1366.&&p.y>-2336.&&p.y<-1768.){ c=untile(0.,p*.36,n1); c=vec3(dot(c,vec3(.333)))*vec3(1.1,1.07,1.)*mix(.88,1.1,macro); } // paths in the Tsuboi river park are plain worn asphalt
+ else if(p.y<-1500.||(p.x>905.&&p.x<1262.&&p.y>-742.&&p.y<-492.)){ c=untile(0.,p*.36,n1); c=vec3(dot(c,vec3(.333)))*vec3(.62,.605,.585)*mix(.85,1.1,macro); c=mix(c,vec3(.6,.42,.07),strip*.9*step(p.y,-1500.)); } // so are the lanes of Kokai market and the pavements out north
+ else if(p.y<280.&&p.y>-60.&&abs(dot(p,vec2(.956,.294))-384.5)<11.) c=vec3(dot(t.rgb,vec3(.333)))*vec3(1.2,1.14,1.03); // cream paving beside the Kamitori arcade
+ else if(abs(p.x-585.)<30.&&abs(p.y+322.)<26.) c*=vec3(.74,.62,.54); // dark brown bricks in front of Fujisakigu-mae station
  col=mix(col,c,pave); dn=mix(dn,n1,pave); gR=mix(gR,.86,pave); grass*=1.-pave; }
-if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); vec2 cell=floor(p*.5); float h=h21(cell); vec3 c=t.rgb*mix(vec3(1.25,1.2,1.12),vec3(.95,.82,.72),step(.72,h)); c=mix(c,t.rgb*vec3(.75,.78,.82),step(.9,h)); col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
+if(arc>.01){ vec2 p=vWP.xz; vec4 t=M(2.,p*.5,n1); float g0=dot(t.rgb,vec3(.333)), s; vec3 c;
+ if(p.y<300.){ s=dot(p,vec2(.294,-.956)); c=mix(g0*vec3(1.22,1.15,1.03),g0*vec3(.4,.36,.33)*(1.+step(.94,fract(s/3.4))),smoothstep(2.35,2.45,dr)); c*=1.-.35*(1.-smoothstep(.04,.1,abs(dr-2.4))); } // Kamitori: a dark strip down the middle between cream paving
+ else if(p.y>690.&&p.x<150.){ s=p.x; c=g0*mix(vec3(.98,.97,.92),vec3(.64,.68,.64),smoothstep(1.7,1.8,dr)); c*=1.-.42*step(.87,fract(s/7.8)); } // Sunroad: grey-green with darker cross bands
+ else { s=dot(p,vec2(.42,-.906)); float u=dot(p,vec2(.906,.42)); vec2 q=floor(vec2(s,u)/2.4); float h=h21(q); c=p.y<520.?g0*mix(vec3(1.12,.96,.78),vec3(.82,.64,.5),step(.55,fract(s/9.6))*.8+.2*h):g0*mix(vec3(.78,.77,.75),vec3(1.12,1.1,1.05),step(.86,fract((s+u)/6.))); } // Shimotori: tan and brown tiles, grey with pale diagonals further south
+ col=mix(col,c,arc); dn=mix(dn,n1*.6,arc); gR=mix(gR,.5,arc); grass*=1.-arc; }
 // asphalt with patches, wheel polish, oil and gutter
-if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.05,1.,.93),.8)*1.06; c*=.94+.1*fine;
+if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*vec2(.11,.17))+.5)); c*=mix(.8,1.12,macro)*mix(1.,.8,pt*.7); c=mix(c,vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.97),.88)*.56; c*=.92+.14*fine;
 #ifndef LITE
  vec2 kp=vWP.xz+.22*vec2(vn(vWP.xz*5.3),vn(vWP.xz*5.3+7.)); float kf=vn(kp*.47)*.6+vn(kp*1.21+3.)*.4, crack=1.-smoothstep(.0,.011+fwidth(kf),abs(kf-.5)); c*=1.-.3*crack*smoothstep(.55,.66,macro)*smoothstep(.35,.6,vn(vWP.xz*.6+5.))*(1.-smoothstep(20.,50.,cd));
 #endif
@@ -105,7 +112,7 @@ if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*v
 if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x)*step(sA.b,99.); vec4 t=M(11.,vWP.xz*.5,n1); vec3 c=t.rgb*.92; vec2 q=vWP.xz*mat2(.98,.2,-.2,.98); vec2 g=abs(fract(q*vec2(.55,1.1))-.5); c*=1.-.3*smoothstep(.47,.49,max(g.x,g.y)); vec3 n2; vec3 l=untile(3.,vWP.xz*.5,n2)*vec3(.8,.98,.6)*uGrass.rgb; lawn*=smoothstep(.22,.3,sA.b); c=mix(c,l,lawn); if(vWP.z<-330.){ float sn=1.-smoothstep(8.,26.,cd), d1=1.,d2=1.,sh=.5; vec2 sf=vec2(0); if(sn>.0){ vec2 st=vWP.xz*17., sc=floor(st), so=fract(st); d1=d2=9.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)), hc=mod(sc+o,289.), h=fract(sin(vec2(dot(hc,vec2(127.1,311.7)),dot(hc,vec2(269.5,183.3))))*43758.5453), r=o+h*.85-so; float q=dot(r,r); if(q<d1){ d2=d1; d1=q; sf=r; sh=h.x; } else if(q<d2) d2=q; } } c=untile(4.,vWP.xz*1.3,n1); c=vec3(dot(c,vec3(.333)))*vec3(.7,.6,.52)*mix(.7,1.1,fine); c*=mix(.8,mix(.62,1.3,sh)*mix(.35,1.,smoothstep(.0,.28,sqrt(d2)-sqrt(d1))),sn); n1.xy-=sf*sn*1.1; float wd=smoothstep(.45,.7,vn(vWP.xz*1.3+4.)*.7+.3*fine)*smoothstep(1.35,.5,sA.b); c=mix(c,untile(3.,vWP.xz*.6,n2)*vec3(.8,.92,.6)*uGrass.rgb,wd*.85); lawn=wd; tram*=1.-car; } col=mix(col,c,tram); dn=mix(dn,mix(n1,n2,lawn),tram); gR=mix(gR,mix(.8,.95,lawn),tram); }
 // steep ground: dry-stone castle walls, concrete revetments along the rivers
 float steep=smoothstep(.80,.66,gW.y)*(1.-rd*smoothstep(.5,.66,gW.y));
-if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=mix(c*1.1,c*vec3(.62,.72,.45),mo*.55)*mix(.8,1.1,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
+if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.94)*.35+c*.33; c=mix(c,c*vec3(.55,.66,.42),mo*.6)*mix(.7,1.12,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));
 diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);`,
     rough: 'roughnessFactor=gR;',
