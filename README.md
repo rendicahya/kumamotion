@@ -1,6 +1,6 @@
 # KUMAMOTION · 熊本
 
-An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University. You can walk the whole way. No server, no install.
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta. You can walk the whole way. No server, no install.
 
 **Play: https://rendicahya.github.io/kumamotion/** (desktop browser with WebGL 2, about 36 MB to load)
 
@@ -9,7 +9,7 @@ An open-world game in the browser, set in the real centre of Kumamoto, Japan: T�
 
 ## What is in it
 
-- **The actual city.** About 11,700 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions, and so are the brick halls and Red Gate of the Fifth High School, Fujisaki Hachimangū and the stalls and canopies of Kokai.
+- **The actual city.** About 13,100 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions, and so are the brick halls and Red Gate of the Fifth High School, Fujisaki Hachimangū and the stalls and canopies of Kokai.
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
 - **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day, weather and season (cherry blossom at the castle, cicadas in summer, ginkgo gold, bare winter branches), take one of eight guided walks, sit on benches, ride the tram or a bicycle, read short notes about real places, and save photos.
 - **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 15-stop stamp rally of landmarks; a police system without guns.
@@ -50,6 +50,7 @@ Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds
 | [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html), 国土地理院 | Elevation, aerial imagery (processed) | GSI terms, attribution |
 | [Kumamoto Prefectural Police](https://www.pref.kumamoto.jp/site/police/198637.html), list of audible signals | Which crossings sound, and when (facts only) | |
 | [Fujisaki Hachimangu](https://fujisakigu.or.jp/about/keidai/) | Layout and history of the shrine (facts only) | |
+| [Kumamoto Nichinichi Shimbun](https://kumanichi.com/articles/2049679), [Wikipedia](https://ja.wikipedia.org/wiki/桜山神社_(熊本市)) | History of Sakurayama Shrine (facts only) | |
 | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Streets, trams, points of interest | ODbL 1.0 |
 | [Poly Haven](https://polyhaven.com) | Surface materials | CC0 |
 | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | People and animations | MIT |

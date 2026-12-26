@@ -18,6 +18,7 @@ import { buildParks, inPark } from './parks'
 import { buildProps, type PropsOut } from './props'
 import { buildRoads, buildWater } from './roads'
 import { buildPedLights } from './pedlights'
+import { buildSakurayama, inSakurayama, prepareSakurayama } from './sakurayama'
 import { buildScramble, inScramble } from './scramble'
 import { buildTerrain, loadGround } from './terrain'
 import { buildSakura, inSakura, prepareSakura } from './sakura'
@@ -26,15 +27,15 @@ import { buildYards } from './yards'
 export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; solid: THREE.MeshStandardMaterial }
 export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (id: string, en: string, f: number) => Promise<void>): Promise<Built> {
   await note('Mengunduh data kota', 'Downloading city data', .05)
-  const [w, g] = await Promise.all([World.load(), loadGround(q)]); const solid = solidMaterial(g), mats = await loadCityMaterials(solid, q), col = new Collider(); prepareSakura(w); prepareFujisaki(w)
+  const [w, g] = await Promise.all([World.load(), loadGround(q)]); const solid = solidMaterial(g), mats = await loadCityMaterials(solid, q), col = new Collider(); prepareSakura(w); prepareFujisaki(w); prepareSakurayama(w)
   await note('Membentuk permukaan tanah', 'Shaping the terrain', .4); scene.add(await buildTerrain(w, g, q))
-  await note('Membangun gedung', 'Raising the buildings', .5); const city = await buildCity(w, col, mats, (n, x, z, b) => inCastle(n, x, z, b) || inSakura(x, z) || inPark(x, z) || inKurokami(n, x, z, b) || inFujisaki(x, z) || inScramble(n) || inLandmark(n, b), f => note('Membangun gedung', 'Raising the buildings', .5 + f * .2)); scene.add(city.group)
+  await note('Membangun gedung', 'Raising the buildings', .5); const city = await buildCity(w, col, mats, (n, x, z, b) => inCastle(n, x, z, b) || inSakura(x, z) || inPark(x, z) || inKurokami(n, x, z, b) || inFujisaki(x, z) || inSakurayama(x, z) || inScramble(n) || inLandmark(n, b), f => note('Membangun gedung', 'Raising the buildings', .5 + f * .2)); scene.add(city.group)
   await note('Menyusun Kastil Kumamoto', 'Assembling Kumamoto Castle', .72); scene.add(buildCastle(w, col, solid))
   await note('Mengaspal jalan', 'Paving the streets', .76); scene.add(buildRoads(w, col, solid, mats.sign.map!), buildWater(w))
-  const signals = new Signals(w), props = buildProps(w, col, solid, mats.sign, signals); scene.add(props.group); const sakura = buildSakura(w, col, mats); scene.add(sakura.group); const parks = buildParks(w, col, mats, decalMaterial(g)), fuji = buildFujisaki(w, col, mats, decalMaterial(g)); scene.add(parks.group); const kokai = buildKokai(w, col, mats), kuro = buildKurokami(w, col, mats); const marks = buildLandmarks(w, col, mats), scr = buildScramble(w, col, mats, decalMaterial(g)), ped = buildPedLights(w, col, solid, signals), cars = props.updateSignals; props.updateSignals = s => { cars(s); ped.update(s) }; scene.add(scr.group, ped.group, kokai.group, kuro.group, fuji.group, marks.group)
+  const signals = new Signals(w), props = buildProps(w, col, solid, mats.sign, signals); scene.add(props.group); const sakura = buildSakura(w, col, mats); scene.add(sakura.group); const parks = buildParks(w, col, mats, decalMaterial(g)), fuji = buildFujisaki(w, col, mats, decalMaterial(g)); scene.add(parks.group); const kokai = buildKokai(w, col, mats), kuro = buildKurokami(w, col, mats); const marks = buildLandmarks(w, col, mats), scr = buildScramble(w, col, mats, decalMaterial(g)), saku = buildSakurayama(w, col, mats, decalMaterial(g)), ped = buildPedLights(w, col, solid, signals), cars = props.updateSignals; props.updateSignals = s => { cars(s); ped.update(s) }; scene.add(saku.group, scr.group, ped.group, kokai.group, kuro.group, fuji.group, marks.group)
   await note('Memagari halaman', 'Fencing the front yards', .82); scene.add(buildKerbside(w, col, mats, props.stops), buildYards(w, col, mats, city.fronts))
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
-  buildLightMap(w, [...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...marks.lamps], city.roof, city.roofN)
+  buildLightMap(w, [...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...saku.lamps, ...marks.lamps], city.roof, city.roofN)
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid))
   props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, solid }
 }
