@@ -1,11 +1,15 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 /** Content hash and size of every data file, so the browser can keep each one until it really changes. */
 const assets = () => Object.fromEntries(['data', 'tex', 'lite'].flatMap(d => readdirSync(`public/${d}`).map(f => { const b = readFileSync(`public/${d}/${f}`); return [`${d}/${f}`, [createHash('sha256').update(b).digest('hex').slice(0, 16), b.length]] })))
+/** Lists the scripts, styles and fonts of a release in its page, so a running game can put them aside (src/core/release.ts). */
+const shell = (): Plugin => ({ name: 'shell', apply: 'build', transformIndexHtml: { order: 'post', handler: (_, c) => [{ tag: 'script', attrs: { type: 'application/json', id: 'shell' }, children: JSON.stringify(Object.keys(c.bundle ?? {}).filter(f => /\.(js|css|woff2)$/.test(f)).map(f => './' + f)), injectTo: 'head' }] } })
 export default defineConfig(({ command }) => ({
   base: './',
+  plugins: [shell()],
   define: { __ASSETS__: JSON.stringify(command === 'build' ? assets() : {}) },
   build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
-  server: { port: 5199, strictPort: true },
+  // no hot reload: saving a file must not throw anyone out of a game that is running
+  server: { port: 5199, strictPort: true, hmr: false, ws: false },
 }))

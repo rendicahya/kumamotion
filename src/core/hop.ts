@@ -1,13 +1,15 @@
 // Phones: which part of the city is held in memory, moving to the next part, and a guard against loading and dying over and over.
+import { again } from './release'
+export const HOP = 'kumamotion.hop'
 /** Side of the part a phone holds, in metres, by how often the page has died before finishing. */
-const SIZES = [1536, 1152, 960], HOP = 'kumamotion.hop', GUARD = 'kumamotion.guard'
+const SIZES = [1536, 1152, 960], GUARD = 'kumamotion.guard'
 /** What to go on with after the page has been loaded again somewhere else. */
 export interface Hop {
   mode: 'stroll' | 'story'; x: number; z: number; /** look for a free spot near x, z first */ land?: boolean; place?: string; tour?: string; /** the walk under way and its next stop */ leg?: number; hold?: number
   yaw?: number; pitch?: number; auto?: boolean; sky?: string; car?: { model: string; yaw: number; v: number; taxi: boolean; cop: boolean; a: number[]; b: number[]; hp: number }; /** the tram or train one sits in */ ride?: { i: number; d: number; state: Record<string, unknown> }
 }
 export function takeHop(): Hop | null { try { const s = sessionStorage.getItem(HOP); sessionStorage.removeItem(HOP); return s ? JSON.parse(s) as Hop : null } catch { return null } }
-export function hopTo(h: Hop): boolean { try { sessionStorage.setItem(HOP, JSON.stringify(h)) } catch { return false } location.reload(); return true }
+export function hopTo(h: Hop): boolean { try { sessionStorage.setItem(HOP, JSON.stringify(h)) } catch { return false } again(); return true }
 /** Centre of the part to load. All of the story takes place downtown, so there it is always the same one. */
 export const centre = (x: number, z: number, story: boolean): [number, number] => story && x > -700 && x < 580 && z > -340 && z < 940 ? [-60, 300] : [x, z]
 // A phone that runs out of memory kills the page without a word and opens it again. The note left here tells the next start how far the last one got.
