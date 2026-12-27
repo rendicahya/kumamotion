@@ -1,6 +1,6 @@
 # KUMAMOTION · 熊本
 
-An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta, and north to the big riverside park in Tsuboi. You can walk the whole way. No server, no install.
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta, and north to the big riverside park in Tsuboi, and east across the river to Gakuen-ōdori in Ōe. You can walk the whole way. No server, no install.
 
 **Play: https://rendicahya.github.io/kumamotion/** (any current browser with WebGL 2, on a computer, phone or tablet; about 45 MB to load once, 27 MB on the lightest setting)
 
