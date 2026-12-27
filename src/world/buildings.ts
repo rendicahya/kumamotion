@@ -33,21 +33,24 @@ export class Quads { // generic textured quads: position, normal, uv, tint, laye
   }
 }
 export class SignGeo { // atlas quads, authored as free-standing oriented rectangles
+  /** size of the sheet the lettering is cut from */ constructor(readonly W = SIGN.w, readonly H = SIGN.h) {}
   p: number[] = []; n: number[] = []; u: number[] = []; g: number[] = []; i: number[] = []
   /** centre x,y,z; size w,h; facing normal (nx,nz); glow 0..1 */
   rect(x: number, y: number, z: number, w: number, h: number, nx: number, nz: number, r: Rect, glow: number, back = false) {
-    const tx = nz, tz = -nx, o = this.p.length / 3, W = SIGN.w, H = SIGN.h, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H
+    const tx = nz, tz = -nx, o = this.p.length / 3, W = this.W, H = this.H, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H
     this.p.push(x - tx * w / 2, y - h / 2, z - tz * w / 2, x + tx * w / 2, y - h / 2, z + tz * w / 2, x + tx * w / 2, y + h / 2, z + tz * w / 2, x - tx * w / 2, y + h / 2, z - tz * w / 2)
     for (let k = 0; k < 4; k++) { this.n.push(nx, 0, nz); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3); if (back) this.rect(x, y, z, w, h, -nx, -nz, r, glow)
   }
   /** Free quad: a→b along the bottom edge seen from the front, c above b, d above a. */
-  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], r: Rect, glow = 0) { const o = this.p.length / 3, W = SIGN.w, H = SIGN.h, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H, x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...n) || 1; for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3) }
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], r: Rect, glow = 0) { const o = this.p.length / 3, W = this.W, H = this.H, e = .75, u0 = (r[0] + e) / W, u1 = (r[0] + r[2] - e) / W, v0 = (r[1] + e) / H, v1 = (r[1] + r[3] - e) / H, x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], n = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]], l = Math.hypot(...n) || 1; for (const q of [a, b, c, d]) { this.p.push(q[0], q[1], q[2]); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.g.push(glow) } this.u.push(u0, v1, u1, v1, u1, v0, u0, v0); this.i.push(o, o + 1, o + 2, o, o + 2, o + 3) }
   build(): THREE.BufferGeometry | null {
     if (!this.i.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(toI8(this.n), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2)); g.setAttribute('aG', new THREE.BufferAttribute(new Float32Array(this.g), 1)); g.setIndex(this.i); g.computeBoundingSphere(); return g
   }
 }
 export interface CityMaterials { facade: THREE.MeshStandardMaterial; shop: THREE.MeshStandardMaterial; sign: THREE.MeshStandardMaterial; solid: THREE.MeshStandardMaterial }
 export const LIT = { uLit: { value: .3 } } // fraction of occupied rooms with lights on
+/** Lettering that glows after dark, on any sheet of plates. */
+export const signMaterial = (map: THREE.Texture): THREE.MeshStandardMaterial => stdMat({ map, roughness: .45 }, { key: 'sign', vPars: 'attribute float aG; varying float vG;', vBegin: 'vG=aG;', fPars: 'varying float vG;', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*vG*uNight*1.25;', wet: .2 })
 export async function loadCityMaterials(solid: THREE.MeshStandardMaterial, q: QualityProfile): Promise<CityMaterials> {
   const o = { w: 512, h: 512, layers: order.length }, sh = { layers: SIGN.shops, cols: 2 }
   const [fa, fn, fm, sa, sm, st] = await Promise.all([loadArray('tex/fac_a.webp', { ...o, srgb: true }), q.lite ? noRelief() : loadArray('tex/fac_n.webp', o), loadArray('tex/fac_m.webp', o), loadArray('tex/shop_a.webp', { w: 1024, h: 512, ...sh, srgb: true, scale: q.matScale, half: q.half }), loadArray('tex/shop_m.webp', { w: 512, h: 256, ...sh }), loadTex(q.lite ? 'lite/signs.webp' : 'tex/signs.webp', { srgb: true, aniso: 16 })])
@@ -91,7 +94,7 @@ diffuseColor.rgb=col;`,
     color: /* glsl */`vec3 N0=normalize(vWN); vec3 fT=normalize(cross(vec3(0.,1.,0.),N0)); vec3 V=normalize(vWP-cameraPosition); float ly=floor(vF.x+.5); vec2 uv=vec2(vU.x,1.-vU.y); vec3 m=texture(sM_,vec3(uv,ly)).rgb; sG=smoothstep(.6,.9,m.r); vec2 o=vec2(dot(V,fT)/vM.x,-V.y/vM.y)/max(-dot(V,N0),.25)*.9; vec2 u2=clamp(uv+o,vec2(.01,.24),vec2(.99,.97)); vec3 m2=texture(sM_,vec3(u2,ly)).rgb; vec3 a=texture(sA_,vec3(uv,ly)).rgb; if(m2.r>.6) a=mix(a,texture(sA_,vec3(u2,ly)).rgb,sG*.75); vec3 tint=pow(diffuseColor.rgb,vec3(2.2)); a*=mix(tint,vec3(1.),max(sG,step(.05,m.g))); float open=vF.z; sE=a*m.g*mix(.38,1.5,uNight)*mix(1.,open,.8); diffuseColor.rgb=a*mix(1.,.45,sG);`,
     rough: 'roughnessFactor=mix(.72,.07,sG);', normal: 'metalnessFactor=0.;', emissive: 'totalEmissiveRadiance+=sE;', ao: 'reflectedLight.indirectSpecular*=mix(1.,2.2,sG)*smoothstep(-.2,.6,reflect(V,normalize(vWN)).y+.25);', wet: .3,
   })
-  const sign = stdMat({ map: st, roughness: .45 }, { key: 'sign', vPars: 'attribute float aG; varying float vG;', vBegin: 'vG=aG;', fPars: 'varying float vG;', emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*vG*uNight*1.25;', wet: .2 })
+  const sign = signMaterial(st)
   return { facade, shop, sign, solid }
 }
 const PAL: Record<string, RGB[]> = {

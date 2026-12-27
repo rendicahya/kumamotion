@@ -66,6 +66,7 @@ export class World {
   /** Nearest point of the built-up area. */
   keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; const W = this.win ?? [-1e9, -1e9, 1e9, 1e9]; for (const r of this.j.live) { const a = Math.max(r[0], W[0]), b = Math.max(r[1], W[1]), c = Math.min(r[2], W[2]), d = Math.min(r[3], W[3]); if (c - a < 2 * m || d - b < 2 * m) continue; const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
   /** Kerbside kept free of hedges and guard pipes, where walkers keep to a narrow line: x, z, radius. */ readonly bare: [number, number, number][] = []
+  /** Ceilings low enough to get between the camera and the player. */ readonly ceilings: { l: number[]; y: number }[] = []
   /** Evens out what a vanished building left behind in the survey of the ground. */
   level(x0: number, z0: number, x1: number, z1: number, lo: number, hi: number) { const { nx, nz, s } = this.j, a = Math.max(0, Math.floor((x0 - this.j.x0) / s)), b = Math.min(nx - 1, Math.floor((x1 - this.j.x0) / s)), c = Math.max(0, Math.floor((z0 - this.j.z0) / s)), d = Math.min(nz - 1, Math.floor((z1 - this.j.z0) / s)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * nx + i; this.h[k] = Math.min(hi * 100, Math.max(lo * 100, this.h[k])) } }
   heightAt(x: number, z: number): number {

@@ -9,6 +9,7 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(.6, .7, .8) }, uFogSun: { value: new THREE.Color(1, .9, .7) }, uFogD: { value: .00022 }, uSkyAmb: { value: new THREE.Color(.5, .6, .7) },
   uHL: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHD: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) },
+  /** two lit rooms: middle and direction; half sizes, floor and ceiling; strength by day and by night */ uRoomA: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uRoomB: { value: [0, 1].map(() => new THREE.Vector4(-1, -1, 0, 0)) }, uRoomC: { value: [0, 1].map(() => new THREE.Vector2()) },
   uGrass: { value: new THREE.Vector4(1, 1, 1, 0) }, uWind: { value: new THREE.Vector2(1, .4) },
 }
 export const NOISE = /* glsl */`
@@ -34,7 +35,7 @@ const FPARS = /* glsl */`
 varying vec3 vWP; varying vec3 vWN;
 uniform float uTime,uNight,uWet,uRain,uSnow,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb; uniform vec4 uGrass;
 ${NOISE}
-uniform vec4 uHL[5],uHD[5]; float wetF,wetK=1.;
+uniform vec4 uHL[5],uHD[5],uRoomA[2],uRoomB[2]; uniform vec2 uRoomC[2]; float wetF,wetK=1.;
 // snow: how much is there; how well it stays, its dirt, the slope it lies on, how open the sky is above, where to look up its patches (negative or zero: work it out)
 float snowF=0.,snowK=1.,snowD=0.,snowO=-1.; vec3 snowN=vec3(0.); vec2 snowP=vec2(1e9);
 #ifdef LITE
@@ -70,6 +71,7 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
   if(snowF>.004){ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.66,.69,.735),vec3(.33,.32,.31),snowD)*(.86+.14*vn(sr*.55))*(.93+.1*fine),snowF); roughnessFactor=mix(roughnessFactor,.82,snowF); metalnessFactor*=1.-snowF; wetF*=1.-snowF;
    vec3 sb=vec3(fbm2(sr*1.7)-.5,0.,fbm2(sq*1.9+5.)-.5)*.55*(1.-smoothstep(20.,90.,sd)*.7)+vec3(vn(sq*27.)-.5,0.,vn(sr*29.+3.)-.5)*.36*(1.-smoothstep(3.,14.,sd)); normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(sN0+sb),0.)).xyz),snowF*.85)); } }`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+ for(int i=0;i<2;i++){ vec4 rb=uRoomB[i]; if(rb.x<0.||vWP.y<rb.z||vWP.y>rb.w) continue; vec2 rd=vWP.xz-uRoomA[i].xy, ra=uRoomA[i].zw; if(abs(dot(rd,ra))<rb.x&&abs(dot(rd,vec2(-ra.y,ra.x)))<rb.y) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.99,.95)*mix(uRoomC[i].x,uRoomC[i].y,uNight)*(.74+.26*vWN.y)*(.62+.38*smoothstep(0.,1.5,vWP.y-rb.z-.3+vWN.y*.9))*(.93+.14*vn(vWP.xz*.6)); }
  { float fall=exp(-max(hAG-3.5,0.)*.27)*smoothstep(-6.,-1.,hAG); totalEmissiveRadiance+=diffuseColor.rgb*envS.rgb*uNight*.62*fall*${(o.lamp ?? 1).toFixed(2)}*(.72+.28*vWN.y); if(uNight>.02){ totalEmissiveRadiance+=diffuseColor.rgb*beams(vWP,vWN)*uNight;
  if(wetF>.01${look.lite ? '&&false' : ''}){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
