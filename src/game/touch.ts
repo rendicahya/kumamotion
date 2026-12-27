@@ -12,7 +12,7 @@ interface Key { id: string; pic: Icon; act?: Act; /** stays pressed while the fi
 const foot: When = d => d.mode === 'foot' && !d.sit && !d.tour, fight: When = d => foot(d) && d.story, wheel: When = d => d.mode === 'car', ride: When = d => d.mode === 'car' || d.mode === 'bike', any: When = () => true
 const KEYS: Key[] = [
   { id: 'pause', pic: 'pause', act: 'pause', name: ['Menu', 'Menu'], when: any }, { id: 'map', pic: 'map', act: 'map', name: ['Peta kota', 'City map'], when: any }, { id: 'cam', pic: 'cam', act: 'cam', name: ['Sudut pandang', 'View'], when: any },
-  { id: 'photo', pic: 'photo', act: 'photo', name: ['Simpan foto', 'Save a photo'], when: any }, { id: 'mini', pic: 'mini', act: 'mini', name: ['Peta kecil', 'Small map'], when: d => !d.story },
+  { id: 'mini', pic: 'mini', act: 'mini', name: ['Peta kecil', 'Small map'], when: d => !d.story },
   { id: 'jump', pic: 'jump', act: 'jump', name: ['Lompat', 'Jump'], when: foot }, { id: 'punch', pic: 'punch', act: 'punch', name: ['Pukul', 'Punch'], when: fight }, { id: 'kick', pic: 'kick', act: 'kick', name: ['Tendang', 'Kick'], when: fight },
   { id: 'enter', pic: 'enter', act: 'enter', name: ['Naik', 'Get in'], when: d => foot(d) && d.near === 'car' }, { id: 'mount', pic: 'ride', act: 'enter', name: ['Naik sepeda', 'Get on the bicycle'], when: d => foot(d) && d.near === 'bike' }, { id: 'exit', pic: 'exit', act: 'enter', name: ['Turun', 'Get out'], when: ride },
   { id: 'gas', pic: 'gas', hold: true, name: ['Gas', 'Accelerate'], when: wheel }, { id: 'brake', pic: 'brake', hold: true, name: ['Rem, mundur', 'Brake, reverse'], when: wheel }, { id: 'hand', pic: 'hand', act: 'hand', hold: true, name: ['Rem tangan', 'Handbrake'], when: wheel },
@@ -27,8 +27,8 @@ export class Touch {
     for (const k of KEYS) {
       const b = k.el = document.createElement('button'); b.className = 'pad b-' + k.id; b.innerHTML = icon(k.pic); b.tabIndex = -1; this.el.append(b)
       const off = () => { b.classList.remove('in'); this.down.delete(k.id); if (k.hold && k.act) inp.touch.held.delete(k.act) }
-      b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); b.classList.add('in'); this.down.add(k.id); if (k.id === 'auto') { this.auto = !this.auto; return } if (k.id === 'photo') return; if (k.act) { inp.press(k.act); if (k.hold) inp.touch.held.add(k.act) } })
-      b.addEventListener('pointerup', e => { e.stopPropagation(); if (k.id === 'photo' && this.down.has(k.id)) inp.press('photo'); /* sharing is only allowed once the finger has been lifted */ off() }); b.addEventListener('pointercancel', off)
+      b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); b.classList.add('in'); this.down.add(k.id); if (k.id === 'auto') { this.auto = !this.auto; return } if (k.act) { inp.press(k.act); if (k.hold) inp.touch.held.add(k.act) } })
+      b.addEventListener('pointerup', e => { e.stopPropagation(); off() }); b.addEventListener('pointercancel', off)
     }
     // the line that says what can be done here is a button itself
     this.el.append(hud.prm); hud.prm.addEventListener('pointerdown', e => { e.stopPropagation(); const a = hud.prm.querySelector<HTMLElement>('[data-a]')?.dataset.a; if (a) inp.press(a as Act) })

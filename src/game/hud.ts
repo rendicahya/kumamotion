@@ -24,7 +24,7 @@ export class Hud {
   toast(h: string, c = '') { const e = el('toast ' + c, this.toasts, h); requestAnimationFrame(() => e.classList.add('on')); setTimeout(() => { e.classList.remove('on'); setTimeout(() => e.remove(), 400) }, 5200); while (this.toasts.children.length > 4) this.toasts.firstElementChild!.remove() }
   message(title: string, sub = '', c = '', s = 5) { this.big.className = 'big on ' + c; this.big.innerHTML = `<h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}`; this.bigT = s }
 }
-const PADS: Record<string, Icon> = { E: 'use', F: 'enter', C: 'cam', M: 'map', N: 'mini', X: 'photo', Esc: 'pause', T: 'job', G: 'siren', R: 'radio', H: 'horn', W: 'stick', 'Klik kiri': 'punch', 'Left click': 'punch', 'Klik kanan': 'kick', 'Right click': 'kick' }
+const PADS: Record<string, Icon> = { E: 'use', F: 'enter', C: 'cam', M: 'map', N: 'mini', Esc: 'pause', T: 'job', G: 'siren', R: 'radio', H: 'horn', W: 'stick', 'Klik kiri': 'punch', 'Left click': 'punch', 'Klik kanan': 'kick', 'Right click': 'kick' }
 /** An on-screen button, inside a text. */
 export const pad = (n: Icon) => `<kbd class="ic">${icon(n)}</kbd>`
 /** Names a key, or on a touch screen shows the button that does the same. */

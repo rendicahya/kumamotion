@@ -1,7 +1,7 @@
 // Keyboard, mouse (pointer lock), gamepad and on-screen controls merged into one action state.
 import { touch } from './screen'
-export type Act = 'jump' | 'hand' | 'enter' | 'punch' | 'kick' | 'use' | 'cam' | 'map' | 'pause' | 'radio' | 'job' | 'siren' | 'horn' | 'back' | 'walk' | 'sprint' | 'flip' | 'mini' | 'photo'
-const KEYS: Record<string, Act[]> = { Space: ['jump', 'hand'], KeyF: ['enter'], Enter: ['enter'], KeyE: ['use'], KeyC: ['cam'], KeyM: ['map'], Escape: ['pause'], KeyP: ['pause'], KeyR: ['radio'], KeyT: ['job'], KeyG: ['siren'], KeyH: ['horn'], KeyJ: ['punch'], KeyK: ['kick'], KeyV: ['back'], AltLeft: ['walk'], ShiftLeft: ['sprint'], ShiftRight: ['sprint'], Backspace: ['flip'], KeyN: ['mini'], KeyX: ['photo'] }
+export type Act = 'jump' | 'hand' | 'enter' | 'punch' | 'kick' | 'use' | 'cam' | 'map' | 'pause' | 'radio' | 'job' | 'siren' | 'horn' | 'back' | 'walk' | 'sprint' | 'flip' | 'mini'
+const KEYS: Record<string, Act[]> = { Space: ['jump', 'hand'], KeyF: ['enter'], Enter: ['enter'], KeyE: ['use'], KeyC: ['cam'], KeyM: ['map'], Escape: ['pause'], KeyP: ['pause'], KeyR: ['radio'], KeyT: ['job'], KeyG: ['siren'], KeyH: ['horn'], KeyJ: ['punch'], KeyK: ['kick'], KeyV: ['back'], AltLeft: ['walk'], ShiftLeft: ['sprint'], ShiftRight: ['sprint'], Backspace: ['flip'], KeyN: ['mini'] }
 const PAD: Partial<Record<number, Act[]>> = { 0: ['sprint', 'hand'], 1: ['use'], 2: ['jump', 'punch'], 3: ['enter'], 5: ['kick'], 8: ['map'], 9: ['pause'], 10: ['horn'], 12: ['radio'], 13: ['job'], 11: ['cam'] }
 export class Input {
   mx = 0; my = 0; lx = 0; ly = 0; gas = 0; wheel = 0; locked = false; pad = false; enabled = true; private down = new Set<string>(); private hit = new Set<Act>(); private held = new Set<Act>(); private pb = new Set<number>(); private dx = 0; private dy = 0; private btn = new Set<number>(); /** filled in by the on-screen controls: right and forward are positive */ readonly touch = { x: 0, y: 0, gas: 0, held: new Set<Act>() }

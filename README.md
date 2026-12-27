@@ -11,7 +11,7 @@ An open-world game in the browser, set in the real centre of Kumamoto, Japan: TÅ
 
 - **The actual city.** About 15,200 buildings from the national 3D city model, 1 m terrain with the castle's stone terraces, real streets, lanes, signals, crossings, tram line and stops. Kumamoto Castle, its keep and the Nagabei wall are modelled by hand on their surveyed positions, and so are the brick halls and Red Gate of the Fifth High School, Fujisaki HachimangÅ« and the stalls and canopies of Kokai.
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, the two-car trains of the Kumamoto Electric Railway with their stations and level crossings, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
-- **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day, weather and season (cherry blossom at the castle, cicadas in summer, ginkgo gold, bare winter branches), take one of ten guided walks, sit on benches, ride the tram, the train or a bicycle, read short notes about real places, and save photos.
+- **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day, weather and season (cherry blossom at the castle, cicadas in summer, ginkgo gold, bare winter branches), take one of ten guided walks, sit on benches, ride the tram, the train or a bicycle, and read short notes about real places.
 - **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 16-stop stamp rally of landmarks; a police system without guns.
 - Indonesian and English interface. Keyboard and mouse, a gamepad, or on-screen controls: on a phone the game opens in landscape and fills the screen at the first tap. (iPhones only allow that for apps on the home screen: Share, Add to Home Screen.)
 
@@ -29,7 +29,7 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | T, R, H, G | Taxi work, radio, horn, siren |
 | M | City map: pick any spot to go there or get directions |
 | C, V, Esc | Camera, look back, pause |
-| N, X | Small map (stroll mode), save a photo |
+| N | Small map (stroll mode) |
 
 On a touch screen: left thumb to walk or steer (push far forward to run), drag on the right to look, pinch to zoom, and buttons for everything else; the line that says what can be done here is a button too.
 
