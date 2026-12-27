@@ -153,12 +153,12 @@ export async function buildCity(w: World, col: Collider, m: CityMaterials, skip:
   const B = w.j.buildings; let t0 = performance.now()
   for (let bi = 0; bi < B.length; bi++) {
     if (performance.now() - t0 > 40) { await yieldUi(bi / B.length); t0 = performance.now() }
-    const b = B[bi], name = w.str(b.n), r = rng(bi * 7919 + 11)
+    const b = B[bi], id = b.i ?? bi, name = w.str(b.n), r = rng(id * 7919 + 11)
     const ps = b.p.map(p => ({ ...p, l: p.l.map(l => l.map((v, i) => i % 4 < 2 ? v / 100 : v)) })) // cm → m for x,z
     const mainP = ps.reduce((a, p) => Math.abs(area2(a.l[0])) > Math.abs(area2(p.l[0])) ? a : p), ml = mainP.l[0]
     let cx = 0, cz = 0; for (let i = 0; i < ml.length; i += 4) { cx += ml[i]; cz += ml[i + 1] } cx /= ml.length / 4; cz /= ml.length / 4
     if (skip(name, cx, cz, b)) continue
-    const A = Math.abs(area2(ml)), H = Math.max(...ps.map(p => p.t)) - mainP.g, st = seenStyle(styleOf(b, H, A, r, name), cx, cz), seed = (bi % 997) / 997, C = chunk(cx, cz), blades: { x: number; z: number; nx: number; nz: number; y: number; h: number }[] = []
+    const A = Math.abs(area2(ml)), H = Math.max(...ps.map(p => p.t)) - mainP.g, st = seenStyle(styleOf(b, H, A, r, name), cx, cz), seed = (id % 997) / 997, C = chunk(cx, cz), blades: { x: number; z: number; nx: number; nz: number; y: number; h: number }[] = []
     for (const p of ps) {
       raster(p.l[0], p.t); const pa = Math.abs(area2(p.l[0])), h = p.t - p.g, house = (b.s === 1 || b.s === 5 || (b.u === 1 && h < 9)) && h < 11.5 && p.l.length === 1 && pa < 320 && pa > 14
       const rect = house ? minRect(p.l[0]) : null, gable = rect && pa / (rect.w * rect.d) > .7, top = gable ? p.t - Math.min(rect.w, rect.d) * .12 : p.t, par = !gable && h > 5 && pa > 25 ? (h > 9 ? 1.0 : .45) : 0

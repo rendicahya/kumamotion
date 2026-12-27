@@ -2,13 +2,17 @@
 import * as THREE from 'three'
 import { fetchBin, fetchJson, loadBitmap, loadPixels } from '../core/assets'
 import { Path, clamp, pointInPoly } from '../core/mathx'
+import type { Part } from '../core/pixels'
+import { ZONES, meet, type Box } from './zones'
 import type { Rail } from './rail'
 export interface Edge { a: number; b: number; h: string; o: number; n: number; p: number[]; nl: number; cl: number; cr: number; sw: number; l: number; r: number; br: number; cv: number; d: number }
 export interface Bridge { pts: [number, number, number][]; l: number; r: number; sw: number; foot: number; major: number; name: string }
 export interface Prism { t: number; g: number; c: [number, number, number]; l: number[][] }
-export interface Building { u: number; s: number; f: number; n: number; p: Prism[] }
+export interface Building { /** place in the full list, which its looks are drawn from */ i?: number; u: number; s: number; f: number; n: number; p: Prism[] }
 export interface Signal { it: number; e: number; end: 0 | 1; d: number; t: [number, number]; l: number; big: number }
 export interface Stop { n: string; en: string; ref?: string; p: [number, number] }
+/** The part of the city that is held: its first column and row and the size of the whole grid. */
+export interface Crop { i0: number; j0: number; N: number; NZ: number }
 export interface WorldJson {
   x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; s: number; live: [number, number, number, number][]; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
   arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
@@ -28,15 +32,26 @@ export class World {
   splat!: Uint8Array // carriageway sdf (R), road (G), tram bed (B)
   /** texels of it per metre */ private fine = 2
   splatBmp!: ImageBitmap
-  constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer) {
-    const n = j.nx, dec = (b: ArrayBuffer) => { const s = new Int16Array(b), o = new Int16Array(n * j.nz); for (let y = 0; y < j.nz; y++) { let v = 0; for (let x = 0; x < n; x++) { v = ((v + s[y * n + x]) << 16) >> 16; o[y * n + x] = v } } return o }
-    this.h = dec(height); this.wy = dec(water); this.paths = j.edges.map(e => new Path(e.p))
+  /** the part that is loaded, on a phone; null: all of it */ readonly win: Box | null = null; /** corners of the whole city */ readonly full: { x0: number; z0: number; x1: number; z1: number }; /** height, water and roads of the whole city at 4 m, for what goes on beyond the loaded part */ private wide: { h: Int16Array; wy: Int16Array; s: Uint8Array; n: number; m: number } | null = null
+  constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer, c?: Crop) {
+    const n = j.nx, i0 = c?.i0 ?? 0, j0 = c?.j0 ?? 0, N = c?.N ?? n, NZ = c?.NZ ?? j.nz, wn = N >> 2, wm = NZ >> 2, dec = (b: ArrayBuffer, w: Int16Array | null) => { const s = new Int16Array(b), o = new Int16Array(n * j.nz); for (let y = 0; y < NZ; y++) { const row = y >= j0 && y < j0 + j.nz ? (y - j0) * n - i0 : -1e9; if (row < -1e8 && (!w || y & 3)) continue; let v = 0; for (let x = 0; x < N; x++) { v = ((v + s[y * N + x]) << 16) >> 16; if (row > -1e8 && x >= i0 && x < i0 + n) o[row + x] = v; if (w && !(y & 3) && !(x & 3)) w[(y >> 2) * wn + (x >> 2)] = v } } return o }
+    this.full = { x0: j.x0 - i0 * j.s, z0: j.z0 - j0 * j.s, x1: j.x0 + (N - i0) * j.s, z1: j.z0 + (NZ - j0) * j.s }; if (c) { this.win = [j.x0, j.z0, j.x1, j.z1]; this.wide = { h: new Int16Array(wn * wm), wy: new Int16Array(wn * wm), s: new Uint8Array(0), n: wn, m: wm } }
+    this.h = dec(height, this.wide?.h ?? null); this.wy = dec(water, this.wide?.wy ?? null); this.paths = j.edges.map(e => new Path(e.p))
     this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } }); for (const b of this.bridges) this.span(b.box, c => c.b.push(b))
   }
-  static async load(half = false): Promise<World> {
-    const [j, h, w, s, px] = await Promise.all([fetchJson<WorldJson>('data/world.bin'), fetchBin('data/height.bin'), fetchBin('data/water.bin'), loadBitmap(half ? 'lite/splatA.webp' : 'data/splatA.webp'), loadPixels(half ? 'lite/splatA.webp' : 'data/splatA.webp')])
-    const wd = new World(j, h, w); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; return wd
+  /** which share of the ground maps to load */ part?: Part
+  /** Loads the city, or only the square of it around a point. */
+  static async load(half = false, sq?: { x: number; z: number; size: number }): Promise<World> {
+    const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = await fetchJson<WorldJson>('data/world.bin'), c = sq && crop(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
+    const [h, w] = await Promise.all([fetchBin('data/height.bin'), fetchBin('data/water.bin')]), wd = new World(j, h, w, c), [s, px] = await Promise.all([loadBitmap(A, undefined, part), loadPixels(A, part)]); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; wd.part = part
+    if (wd.wide) { wd.wide.s = await loadPixels(A, undefined, half ? .25 : .125); thin(wd) } return wd
   }
+  /** Whether a point lies in the loaded part, m metres from its edge. */
+  here(x: number, z: number, m = 0) { const b = this.win; return !b || x > b[0] + m && z > b[1] + m && x < b[2] - m && z < b[3] - m }
+  /** Whether anything of a line does. */
+  sees(p: ArrayLike<number>, m = 0, st = 2) { if (!this.win) return true; for (let i = 0; i < p.length; i += st) if (this.here(p[i], p[i + 1], -m)) return true; return false }
+  /** Metres to the nearest edge of the loaded part behind which the city goes on. */
+  rim(x: number, z: number) { const b = this.win, f = this.full; return b ? Math.min(b[0] > f.x0 + 1 ? x - b[0] : 1e9, b[1] > f.z0 + 1 ? z - b[1] : 1e9, b[2] < f.x1 - 1 ? b[2] - x : 1e9, b[3] < f.z1 - 1 ? b[3] - z : 1e9) : 1e9 }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
   readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
@@ -44,16 +59,17 @@ export class World {
     const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
   }
   /** Inside the built-up area, m metres from its edge. */
-  live(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
+  live(x: number, z: number, m = 0) { return this.here(x, z, m) && this.city(x, z, m) }
+  /** The same, loaded or not. */
+  city(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
   /** Nearest point of the built-up area. */
-  keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; for (const [a, b, c, d] of this.j.live) { const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
-  private grid(A: Int16Array, x: number, z: number): number {
-    const { nx: n, nz, s, x0, z0 } = this.j, fx = clamp((x - x0) / s - .5, 0, n - 1.001), fz = clamp((z - z0) / s - .5, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
+  keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; const W = this.win ?? [-1e9, -1e9, 1e9, 1e9]; for (const r of this.j.live) { const a = Math.max(r[0], W[0]), b = Math.max(r[1], W[1]), c = Math.min(r[2], W[2]), d = Math.min(r[3], W[3]); if (c - a < 2 * m || d - b < 2 * m) continue; const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
+  heightAt(x: number, z: number): number {
+    const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? .125 : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100
   }
-  heightAt(x: number, z: number): number { return this.grid(this.h, x, z) }
   /** Water surface height or null when dry. */
-  waterAt(x: number, z: number): number | null { const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v / 100 }
+  waterAt(x: number, z: number): number | null { if (this.wide && !this.here(x, z)) { const { n, m, wy } = this.wide, F = this.full, i = Math.floor((x - F.x0) / this.j.s / 4), k = Math.floor((z - F.z0) / this.j.s / 4), v = i < 0 || k < 0 || i >= n || k >= m ? 0 : wy[k * n + i]; return v === 0 ? null : v / 100 } const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v / 100 }
   /** Walkable/drivable height; bridge decks win when the query is above (or not far below) them. */
   groundAt(x: number, z: number, y = 1e9): number {
     let g = this.heightAt(x, z); const o = this.over.get((Math.floor(x / 16) + 512) * 1024 + Math.floor(z / 16) + 512); if (!o) return g
@@ -70,7 +86,8 @@ export class World {
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }
   private sdf(c: number, x: number, z: number): number {
-    const J = this.j; if (this.fine === 1) { const A = this.splat, m = J.nx, fx = clamp((x - J.x0) / J.s - .5, 0, m - 1.001), fz = clamp((z - J.z0) / J.s - .5, 0, J.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = (j * m + i) * 3 + c, d = m * 3; return (((A[k] * (1 - u) + A[k + 3] * u) * (1 - v) + (A[k + d] * (1 - u) + A[k + d + 3] * u) * v) - 127.5) / 127.5 * 6 }
+    const J = this.j; if (this.wide?.s.length && !this.here(x, z)) { const { n, m, s } = this.wide, F = this.full; return (s[(clamp(Math.floor((z - F.z0) / J.s / 4), 0, m - 1) * n + clamp(Math.floor((x - F.x0) / J.s / 4), 0, n - 1)) * 3 + c] - 127.5) / 127.5 * 6 }
+    if (this.fine === 1) { const A = this.splat, m = J.nx, fx = clamp((x - J.x0) / J.s - .5, 0, m - 1.001), fz = clamp((z - J.z0) / J.s - .5, 0, J.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = (j * m + i) * 3 + c, d = m * 3; return (((A[k] * (1 - u) + A[k + 3] * u) * (1 - v) + (A[k + d] * (1 - u) + A[k + d + 3] * u) * v) - 127.5) / 127.5 * 6 }
     const m = J.nx * 2, i = clamp(Math.floor((x - J.x0) / J.s * 2), 0, m - 1), j = clamp(Math.floor((z - J.z0) / J.s * 2), 0, J.nz * 2 - 1); return (this.splat[(j * m + i) * 3 + c] - 127.5) / 127.5 * 6 }
   /** Metres inside (+) / outside (−) the carriageway, clamped to ±6. */
   carriage(x: number, z: number) { return this.sdf(0, x, z) }
@@ -78,4 +95,16 @@ export class World {
   tramBed(x: number, z: number) { return this.sdf(2, x, z) }
   inArcade(x: number, z: number): boolean { return this.j.arcades.some(a => pointInPoly(x, z, a.l)) }
   str(i: number) { return i >= 0 ? this.j.strs[i] : '' }
+}
+/** Narrows the description of the world to a square around a point. */
+function crop(j: WorldJson, o: { x: number; z: number; size: number }): Crop {
+  const N = j.nx, NZ = j.nz, M = Math.min(N, NZ, Math.round(o.size / j.s / 192) * 192), at = (c: number, max: number) => clamp(Math.round((c / j.s - M / 2) / 64) * 64, 0, max - M), i0 = at(o.x - j.x0, N), j0 = at(o.z - j.z0, NZ)
+  j.x0 += i0 * j.s; j.z0 += j0 * j.s; j.x1 = j.x0 + M * j.s; j.z1 = j.z0 + M * j.s; j.nx = j.nz = M; return { i0, j0, N, NZ }
+}
+/** Drops what stands outside the loaded part; the houses just beyond it stay as plain blocks. Streets and junctions keep their numbers. */
+function thin(w: World): void {
+  const J = w.j, z = Object.values(ZONES).filter(b => meet(b, w.win!)), kept = (x: number, y: number) => w.here(x, y) || z.some(b => x > b[0] && y > b[1] && x < b[2] && y < b[3]), REACH = 560
+  const near: Building[] = [], far = J.far.filter(f => w.here(f.l[0] / 10, f.l[1] / 10, -900)); J.buildings.forEach((b, i) => { b.i = i; const l = b.p[0].l[0], x = l[0] / 100, y = l[1] / 100; if (kept(x, y)) near.push(b); else if (w.here(x, y, -REACH)) for (const p of b.p) far.push({ t: p.t, g: p.g, l: p.l[0].filter((_, k) => k % 4 < 2).map(v => v / 10) }) }); J.buildings = near; J.far = far
+  const pt = (m: number) => (q: readonly [number, number, ...unknown[]] | number[]) => w.here(q[0], q[1], -m), ln = (l: number[]) => w.sees(l, 30), P = J.props; J.trees = J.trees.filter(pt(240)); J.curbs = J.curbs.filter(ln); J.eline = J.eline.filter(ln); J.parked = J.parked.filter(pt(20)); for (const k of ['stop', 'tomare', 'dash', 'center'] as const) J.marks[k] = J.marks[k].filter(ln); J.marks.cw = J.marks.cw.filter(c => w.here(c.c[0], c.c[1], -40))
+  P.pole = P.pole.map(l => l.filter(pt(60))).filter(l => l.length); for (const k of ['lamp', 'vend', 'bus', 'bike', 'sign', 'guard'] as const) P[k] = P[k].filter(pt(20))
 }
