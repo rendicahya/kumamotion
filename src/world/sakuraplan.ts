@@ -41,11 +41,15 @@ export const REACH: P2[] = [[1, 134], [1, 134], [1, 134], [68, 124]]
 export const level = (w: World) => w.heightAt(-262, 640) + .02
 /** Pairs of escalators: storey they start on, foot, direction, whether closed below. */
 export const RUN = 9, HALF = 1.65
-export interface Lift { k: number; at: P2; d: P2; shut: boolean }
+export interface Lift { k: number; at: P2; d: P2; shut: boolean; /** plain stairs */ fix?: boolean }
 const r2 = Math.SQRT1_2
-export const STAIRS: Lift[] = [{ k: 0, at: [71.7, 15.3], d: [0, 1], shut: true }, { k: 1, at: [69.4, 32], d: [0, 1], shut: true }, { k: 0, at: [20.7, 15.8], d: [r2, r2], shut: true }, { k: 1, at: [35.7, 33.8], d: [0, 1], shut: true }, { k: 0, at: [89.6, 24.2], d: [1, 0], shut: true }, { k: 1, at: [89.6, 24.2], d: [1, 0], shut: false }, { k: 2, at: [89.6, 24.2], d: [1, 0], shut: false }]
+/** Outline of the basement (storey -1) */
+export const CELLAR = { u: [4.1, 131.2] as P2, v: [1.46, 82.4] as P2 }
+export const STAIRS: Lift[] = [{ k: 0, at: [71.7, 15.3], d: [0, 1], shut: false }, { k: 1, at: [69.4, 32], d: [0, 1], shut: true }, { k: 0, at: [20.7, 15.8], d: [r2, r2], shut: true }, { k: 1, at: [35.7, 33.8], d: [0, 1], shut: true }, { k: 0, at: [89.6, 24.2], d: [1, 0], shut: true }, { k: 1, at: [89.6, 24.2], d: [1, 0], shut: false }, { k: 2, at: [89.6, 24.2], d: [1, 0], shut: false },
+  // up from the basement: under the escalator of the court, by the south passage, and two to the red platform
+  { k: -1, at: [71.7, 15.3], d: [0, 1], shut: true }, { k: -1, at: [16.85, 36.2], d: [0, -1], shut: true }, { k: -1, at: [94.5, 48.75], d: [-1, 0], shut: true }, { k: -1, at: [54.4, 48.75], d: [-1, 0], shut: true, fix: true }]
 export const along = (s: Lift, a: number, b: number): P2 => [s.at[0] + s.d[0] * a - s.d[1] * b, s.at[1] + s.d[1] * a + s.d[0] * b]
 const slot = (s: Lift): P2[] => [along(s, 1.7, -HALF - .1), along(s, RUN + .1, -HALF - .1), along(s, RUN + .1, HALF + .1), along(s, 1.7, HALF + .1)]
 /** What is left open in the floor of storey k. */
-export const HOLES: P2[][][] = [[], [[[69.5, 17.1], [74.9, 17.1], [74.9, 24.4], [69.5, 24.4]], slot(STAIRS[2]), slot(STAIRS[4])], [[[67.5, 33.5], [78.4, 33.5], [78.4, 61.6], [71.4, 61.6], [71.4, 41.1], [67.5, 41.1]], slot(STAIRS[3]), slot(STAIRS[5])], [slot(STAIRS[6])]]
+export const HOLES: P2[][][] = [[slot(STAIRS[7]), slot(STAIRS[8]), slot(STAIRS[9]), slot(STAIRS[10])], [[[69.5, 17.1], [74.9, 17.1], [74.9, 24.4], [69.5, 24.4]], slot(STAIRS[2]), slot(STAIRS[4])], [[[67.5, 33.5], [78.4, 33.5], [78.4, 61.6], [71.4, 61.6], [71.4, 41.1], [67.5, 41.1]], slot(STAIRS[3]), slot(STAIRS[5])], [slot(STAIRS[6])]]
 export const inside = (u: number, v: number, l: P2[]) => { let c = false; for (let i = 0, j = l.length - 1; i < l.length; j = i++) if (l[i][1] > v !== l[j][1] > v && u < (l[j][0] - l[i][0]) * (v - l[i][1]) / (l[j][1] - l[i][1]) + l[i][0]) c = !c; return c }

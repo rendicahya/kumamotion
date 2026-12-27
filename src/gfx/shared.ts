@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import type { CSM } from 'three/addons/csm/CSM.js'
 import { P, SOFT_PARS } from './penumbra'
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
-const ROOMS = 7, rooms = (x: number, y: number, z: number, w: number) => Array.from({ length: ROOMS }, () => new THREE.Vector4(x, y, z, w))
+const ROOMS = 8, rooms = (x: number, y: number, z: number, w: number) => Array.from({ length: ROOMS }, () => new THREE.Vector4(x, y, z, w))
 export const U = {
   uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, /** snow lying on the ground, and falling */ uSnow: { value: 0 }, uFall: { value: 0 },
   uLamp: { value: black as THREE.Texture }, uHgt: { value: black as THREE.Texture }, uMap: { value: new THREE.Vector4(0, 0, 1, 1) },
