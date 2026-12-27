@@ -15,7 +15,7 @@ export interface Stop { n: string; en: string; ref?: string; p: [number, number]
 export interface Crop { i0: number; j0: number; N: number; NZ: number }
 export interface WorldJson {
   x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; s: number; live: [number, number, number, number][]; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
-  arcades: { l: number[]; t: number }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
+  arcades: { l: number[]; t: number; /** indoors: lowest and highest floor it covers */ y?: [number, number] }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
   inter: { c: [number, number]; r: number; /** scramble crossing */ s?: 1; /** its corners, where people wait */ k?: [number, number][] }[]; signals: Signal[]; curbs: number[][]; eline: number[][]
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
   far: { t: number; g: number; l: number[] }[]; trees: [x: number, z: number, kind: number, scale: number, y?: number, yaw?: number][]
@@ -54,7 +54,8 @@ export class World {
   /** Metres to the nearest edge of the loaded part behind which the city goes on. */
   rim(x: number, z: number) { const b = this.win, f = this.full; return b ? Math.min(b[0] > f.x0 + 1 ? x - b[0] : 1e9, b[1] > f.z0 + 1 ? z - b[1] : 1e9, b[2] < f.x1 - 1 ? b[2] - x : 1e9, b[3] < f.z1 - 1 ? b[3] - z : 1e9) : 1e9 }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
-  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** crowd weight */ w?: number; /** indoors, on one of several storeys: height of each point */ y?: number[]}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** height, where storeys lie above it */ y?: number; /** on a chair */ sit?: boolean; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  /** Moving stairs: outline, height, metres per second along x and z. */ readonly belts: { l: number[]; y: (x: number, z: number) => number; vx: number; vz: number }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
     const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
@@ -98,7 +99,7 @@ export class World {
   carriage(x: number, z: number) { return this.sdf(0, x, z) }
   road(x: number, z: number) { return this.sdf(1, x, z) }
   tramBed(x: number, z: number) { return this.sdf(2, x, z) }
-  inArcade(x: number, z: number): boolean { return this.j.arcades.some(a => pointInPoly(x, z, a.l)) }
+  inArcade(x: number, z: number, y?: number): boolean { return this.j.arcades.some(a => (!a.y || y !== undefined && y > a.y[0] - .5 && y < a.y[1] + 3) && pointInPoly(x, z, a.l)) }
   str(i: number) { return i >= 0 ? this.j.strs[i] : '' }
 }
 /** Narrows the description of the world to a square around a point. */

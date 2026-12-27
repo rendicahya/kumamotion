@@ -26,7 +26,7 @@ void main(){ vec3 b=aK.x>.5?vec3(76.,34.,76.):vec3(24.,14.,24.); vec3 q=position
   /** Called for whoever walks nearby: leaves a print in the snow at every step. */
   tread(who: object, x: number, y: number, z: number) {
     const o = this.was.get(who); if (!o) { this.was.set(who, [x, z, 1]); return } const dx = x - o[0], dz = z - o[1], d = Math.hypot(dx, dz); if (d < .68) return; o[0] = x; o[1] = z; o[2] = -o[2]; if (d > 1.6) return
-    const c = this.w.carriage(x, z); if (Math.abs(y - this.w.groundAt(x, z)) > .3 || this.w.waterAt(x, z) !== null || this.w.inArcade(x, z)) return; const s = dx / d, k = dz / d, X = x + k * .1 * o[2], Z = z - s * .1 * o[2], i = this.fk = (this.fk + 1) % FEET, H = (a: number, b: number) => { const px = X + s * a + k * b, pz = Z + k * a - s * b; return [px, this.w.groundAt(px, pz) + .018, pz] }
+    const c = this.w.carriage(x, z); if (Math.abs(y - this.w.groundAt(x, z)) > .3 || this.w.waterAt(x, z) !== null || this.w.inArcade(x, z, y)) return; const s = dx / d, k = dz / d, X = x + k * .1 * o[2], Z = z - s * .1 * o[2], i = this.fk = (this.fk + 1) % FEET, H = (a: number, b: number) => { const px = X + s * a + k * b, pz = Z + k * a - s * b; return [px, this.w.groundAt(px, pz) + .018, pz] }
     this.fp.set([...H(-.145, -.06), ...H(-.145, .06), ...H(.145, .06), ...H(.145, -.06)], i * 12); const a = c > -.1 ? .35 : 1; this.fa.set([a, a, a, a], i * 4); this.fg.attributes.position.needsUpdate = this.fg.attributes.aA.needsUpdate = true
   }
   /** px: height of the picture; inside: the eye is in a tram or a train. */

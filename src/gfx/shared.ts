@@ -3,15 +3,18 @@ import * as THREE from 'three'
 import type { CSM } from 'three/addons/csm/CSM.js'
 import { P, SOFT_PARS } from './penumbra'
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
+const ROOMS = 7, rooms = (x: number, y: number, z: number, w: number) => Array.from({ length: ROOMS }, () => new THREE.Vector4(x, y, z, w))
 export const U = {
   uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, /** snow lying on the ground, and falling */ uSnow: { value: 0 }, uFall: { value: 0 },
   uLamp: { value: black as THREE.Texture }, uHgt: { value: black as THREE.Texture }, uMap: { value: new THREE.Vector4(0, 0, 1, 1) },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1, 1, 1) },
   uFogCol: { value: new THREE.Color(.6, .7, .8) }, uFogSun: { value: new THREE.Color(1, .9, .7) }, uFogD: { value: .00022 }, uSkyAmb: { value: new THREE.Color(.5, .6, .7) },
   uHL: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uHD: { value: Array.from({ length: 5 }, () => new THREE.Vector4(0, 0, 1, 0)) },
-  /** two lit rooms: middle and direction; half sizes, floor and ceiling; strength by day and by night */ uRoomA: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 1, 0)) }, uRoomB: { value: [0, 1].map(() => new THREE.Vector4(-1, -1, 0, 0)) }, uRoomC: { value: [0, 1].map(() => new THREE.Vector2()) },
+  /** lit rooms: middle and direction; half sizes, floor and ceiling; strength by day and by night, share of the sky's light that gets in, warmth; how far the light takes to build up behind the front */ uRoomA: { value: rooms(0, 0, 1, 0) }, uRoomB: { value: rooms(-1, -1, 0, 0) }, uRoomC: { value: rooms(0, 0, 1, 0) }, uRoomF: { value: new Float32Array(ROOMS) }, /** the ground they all stand on */ uRoomG: { value: new THREE.Vector4(1e9, 1e9, -1e9, -1e9) },
   uGrass: { value: new THREE.Vector4(1, 1, 1, 0) }, uWind: { value: new THREE.Vector2(1, .4) },
 }
+/** Lights room i: its middle, the direction of its first axis, half sizes, floor and ceiling. The front is where the second axis (dir turned left, seen from above) ends. */
+export function lightRoom(i: number, c: readonly [number, number], dir: readonly [number, number], hu: number, hv: number, y0: number, y1: number, day: number, night: number, o: { sky?: number; warm?: number; fade?: number } = {}) { U.uRoomA.value[i].set(c[0], c[1], dir[0], dir[1]); U.uRoomB.value[i].set(hu, hv, y0, y1); U.uRoomC.value[i].set(day, night, o.sky ?? 1, o.warm ?? 0); U.uRoomF.value[i] = o.fade ?? 0; const g = U.uRoomG.value, r = Math.hypot(hu, hv); g.set(Math.min(g.x, c[0] - r), Math.min(g.y, c[1] - r), Math.max(g.z, c[0] + r), Math.max(g.w, c[1] + r)) }
 export const NOISE = /* glsl */`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
@@ -35,7 +38,7 @@ const FPARS = /* glsl */`
 varying vec3 vWP; varying vec3 vWN;
 uniform float uTime,uNight,uWet,uRain,uSnow,uFogD; uniform vec4 uMap; uniform sampler2D uLamp,uHgt; uniform vec3 uSunDir,uSunCol,uFogCol,uFogSun,uSkyAmb; uniform vec4 uGrass;
 ${NOISE}
-uniform vec4 uHL[5],uHD[5],uRoomA[2],uRoomB[2]; uniform vec2 uRoomC[2]; float wetF,wetK=1.;
+uniform vec4 uHL[5],uHD[5],uRoomA[${ROOMS}],uRoomB[${ROOMS}],uRoomC[${ROOMS}],uRoomG; uniform float uRoomF[${ROOMS}]; float roomF=0.,roomS=1.; vec3 roomL=vec3(0.); float wetF,wetK=1.;
 // snow: how much is there; how well it stays, its dirt, the slope it lies on, how open the sky is above, where to look up its patches (negative or zero: work it out)
 float snowF=0.,snowK=1.,snowD=0.,snowO=-1.; vec3 snowN=vec3(0.); vec2 snowP=vec2(1e9);
 #ifdef LITE
@@ -62,7 +65,8 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
     const wet = o.wet ?? 1
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${FPARS}\n${o.fPars ?? ''}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 envS=texture2D(uLamp,(vWP.xz-uMap.xy)*uMap.zw); vec2 hR=texture2D(uHgt,(vWP.xz-uMap.xy)*uMap.zw).rg; float hAG=vWP.y-hR.r;\n${o.color ?? ''}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n vec4 envS=texture2D(uLamp,(vWP.xz-uMap.xy)*uMap.zw); vec2 hR=texture2D(uHgt,(vWP.xz-uMap.xy)*uMap.zw).rg; float hAG=vWP.y-hR.r;\n${o.color ?? ''}
+ if(vWP.x>uRoomG.x&&vWP.z>uRoomG.y&&vWP.x<uRoomG.z&&vWP.z<uRoomG.w) for(int i=0;i<${ROOMS};i++){ vec4 rb=uRoomB[i]; if(rb.x<0.||vWP.y<rb.z||vWP.y>rb.w) continue; vec2 rd=vWP.xz-uRoomA[i].xy, ra=uRoomA[i].zw; float rv=dot(rd,vec2(-ra.y,ra.x)); if(abs(dot(rd,ra))<rb.x&&abs(rv)<rb.y){ roomF=uRoomF[i]>0.?smoothstep(0.,uRoomF[i],rb.y-rv):1.; roomS=mix(1.,uRoomC[i].z,roomF); roomL=mix(vec3(1.,.99,.95),vec3(1.,.84,.62),uRoomC[i].w)*mix(uRoomC[i].x,uRoomC[i].y,uNight)*roomF*(.74+.26*vWN.y)*(.62+.38*smoothstep(0.,1.5,vWP.y-rb.z-.3+vWN.y*.9))*(.93+.14*vn(vWP.xz*.6)); if(uRoomC[i].z<1.) { snowK*=1.-roomF; wetK*=1.-roomF; } } }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.rough ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n wetF=0.;\n${o.normal ?? ''}
  ${wet ? `{ float wt=uWet*${wet.toFixed(2)}*wetK*smoothstep(-.1,.75,vWN.y)*smoothstep(.02,.2,envS.a); float pd=smoothstep(.35,.62,fbm2(vWP.xz*.35)); wetF=wt*smoothstep(.5,.95,vWN.y); diffuseColor.rgb*=1.-.45*wt; roughnessFactor=mix(roughnessFactor,mix(.38,.07,pd),wetF); }` : ''}
@@ -71,10 +75,10 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
   if(snowF>.004){ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.66,.69,.735),vec3(.33,.32,.31),snowD)*(.86+.14*vn(sr*.55))*(.93+.1*fine),snowF); roughnessFactor=mix(roughnessFactor,.82,snowF); metalnessFactor*=1.-snowF; wetF*=1.-snowF;
    vec3 sb=vec3(fbm2(sr*1.7)-.5,0.,fbm2(sq*1.9+5.)-.5)*.55*(1.-smoothstep(20.,90.,sd)*.7)+vec3(vn(sq*27.)-.5,0.,vn(sr*29.+3.)-.5)*.36*(1.-smoothstep(3.,14.,sd)); normal=normalize(mix(normal,normalize((viewMatrix*vec4(normalize(sN0+sb),0.)).xyz),snowF*.85)); } }`}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
- for(int i=0;i<2;i++){ vec4 rb=uRoomB[i]; if(rb.x<0.||vWP.y<rb.z||vWP.y>rb.w) continue; vec2 rd=vWP.xz-uRoomA[i].xy, ra=uRoomA[i].zw; if(abs(dot(rd,ra))<rb.x&&abs(dot(rd,vec2(-ra.y,ra.x)))<rb.y) totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.99,.95)*mix(uRoomC[i].x,uRoomC[i].y,uNight)*(.74+.26*vWN.y)*(.62+.38*smoothstep(0.,1.5,vWP.y-rb.z-.3+vWN.y*.9))*(.93+.14*vn(vWP.xz*.6)); }
+ totalEmissiveRadiance+=diffuseColor.rgb*roomL;
  { float fall=exp(-max(hAG-3.5,0.)*.27)*smoothstep(-6.,-1.,hAG); totalEmissiveRadiance+=diffuseColor.rgb*envS.rgb*uNight*.62*fall*${(o.lamp ?? 1).toFixed(2)}*(.72+.28*vWN.y); if(uNight>.02){ totalEmissiveRadiance+=diffuseColor.rgb*beams(vWP,vWN)*uNight;
  if(wetF>.01${look.lite ? '&&false' : ''}){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=(.34+.66*sv)*roomS; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
       .replace('#include <fog_fragment>', `${o.end ?? ''}\n${o.fog === false ? '' : 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);'}\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,60.);`)
     if (look.soft) s.fragmentShader = '#define SOFT_SUN\n' + s.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_PARS)
     // rough surfaces reflect a blur that hardly differs from the diffuse sky light: reuse that instead of looking it up
