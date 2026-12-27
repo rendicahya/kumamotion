@@ -41,7 +41,7 @@ void mainImage(const in vec4 c,const in vec2 uv,const in float depth,out vec4 o)
   override update(r: THREE.WebGLRenderer) {
     const { sky, cam, m } = this, L = sky.csm.lights, night = U.uNight.value, sun = sky.sun.y, shadows = r.shadowMap.enabled
     // thin air in the middle of the day; mist in the morning, dust in the low evening sun, drizzle in the lamplight
-    const morning = smooth(5, 6.5, sky.hour) * smooth(9.5, 7, sky.hour), low = smooth(.55, .08, sun), k = shadows && sun > -.03 ? (.0008 + .0009 * low + .0004 * morning) * lerp(1, 1.5, sky.cloud) * (1 - night) : 0, g = night > .02 ? (.0009 + .0015 * sky.rain + .0005 * sky.cloud) * night : 0
+    const morning = smooth(5, 6.5, sky.hour) * smooth(9.5, 7, sky.hour), low = smooth(.55, .08, sun), k = shadows && sun > -.03 ? (.0008 + .0009 * low + .0004 * morning) * lerp(1, 1.5, sky.cloud) * (1 - night) : 0, g = night > .02 ? (.0009 + .0015 * sky.rain + .0008 * sky.snow + .0005 * sky.cloud) * night : 0
     m.uK.value.set(k, g, 9, 0); const on = (k > 0 || g > 0) && !!L[0].shadow.map; this.uniforms.get('sOn')!.value = on ? 1 : 0; if (!on) return
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); m.uInv.value.copy(this.vp).invert(); m.uEye.value.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(m.uFwd.value)
     const S = [-1, -1, -1], any = L[0].shadow.map!.depthTexture; m.uS.value = [any, any, any]; L.forEach((l, i) => { if (!l.shadow.map) return; m.uS.value[i] = l.shadow.map.depthTexture; m.uM.value[i].copy(l.shadow.matrix); S[i] = sky.csm.breaks[i] * this.far }); m.uSplit.value.fromArray(S)

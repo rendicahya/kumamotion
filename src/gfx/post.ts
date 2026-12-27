@@ -23,7 +23,7 @@ export class Post {
   async warm(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) { const old = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); const done = r.compileAsync(scene, cam); r.setRenderTarget(old); await Promise.race([done, new Promise(o => setTimeout(o, 15000))]) }
   ahead(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) { const old = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); r.compile(scene, cam); r.setRenderTarget(old) }
   /** Follows hour and weather. */
-  mood() { const s = this.sky, n = U.uNight.value; if (this.bloom) this.bloom.intensity = .45 + n * .5; this.grade.set(s.sun.y, n, s.cloud, s.rain) }
+  mood() { const s = this.sky, n = U.uNight.value; if (this.bloom) this.bloom.intensity = .45 + n * .5; this.grade.set(s.sun.y, n, s.cloud, s.rain, s.snow) }
   setSize(w: number, h: number) { this.composer.setSize(w, h) } // hands every pass its size in drawing-buffer pixels
   render(dt: number) { this.composer.render(dt) }
 }

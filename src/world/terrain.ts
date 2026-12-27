@@ -115,7 +115,9 @@ if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x
 float steep=smoothstep(.80,.66,gW.y)*(1.-rd*smoothstep(.5,.66,gW.y));
 if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.94)*.35+c*.33; c=mix(c,c*vec3(.55,.66,.42),mo*.6)*mix(.7,1.12,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));
-diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);`,
+diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);
+snowN=gW; if(uSnow>.004){ float tk=min(min(abs(dc-1.),abs(dc-2.45)),min(abs(dc-4.1),abs(dc-5.5)))+(vn(vWP.xz*.7)-.5)*.3; float tr=1.-smoothstep(.16,.46,tk); // wheels keep two strips of every lane clear, feet the middle of the pavement
+ snowK=mix(mix(mix(1.,.86,grass),.76,pave),mix(.74,.2,tr),car); snowK=mix(snowK,.5,tram*(1.-car)); snowD=car*mix(.3,.75,tr)+pave*.12; }`,
     rough: 'roughnessFactor=gR;',
     normal: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
   })

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
 import { Body, SPECS, carVsCar } from '../src/sim/carphys'
 import type { ModelInfo } from '../src/gfx/fleet'
+import { Weather } from '../src/sim/weather'
 import type { World } from '../src/world/data'
 const flat = { groundAt: () => 0, heightAt: () => 0, carriage: () => 3, road: () => 3, half: 1e6 } as unknown as World, info = { w: 1.7, h: 1.45, L: 4.2, wheels: [], wheelBase: 2.5, a: 1.25, b: 1.25 } as unknown as ModelInfo
 const drive = (b: Body, s: number, throttle: number, steer: number, hand = false) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle, steer, hand }, flat) }
@@ -34,4 +35,11 @@ describe('first graphics setting', () => {
     for (const n of ['NVIDIA GeForce RTX 3060', 'NVIDIA GeForce GTX 1060', 'NVIDIA GeForce GTX 980', 'AMD Radeon RX 580', 'Apple M2']) expect(suggest(A(n)), n).toBe('high')
     expect(suggest('', 2)).toBe('lite'); expect(suggest('', 4)).toBe('low'); expect(suggest('')).toBe('high')
   })
+})
+
+describe('weather', () => {
+  const run = (w: Weather, s: number, cold = false) => { for (let t = 0; t < s; t += .1) w.step(.1, cold) }
+  it('lets snow settle while it falls and melt afterwards', () => { const w = new Weather(() => .3); w.turn('snow', 400); run(w, 300); expect(w.snow).toBeGreaterThan(.9); expect(w.cover).toBeGreaterThan(.9); expect(w.rain).toBeLessThan(.01); w.turn('clear', 1e9); run(w, 330); expect(w.cover).toBe(0) })
+  it('keeps the snow for a while under a clear sky, but not under rain', () => { const w = new Weather(); w.pick('white'); run(w, 200); expect(w.cover).toBeGreaterThan(.8); w.turn('rain', 1e9); run(w, 120); expect(w.cover).toBe(0) })
+  it('snows by itself only in the cold', () => { for (const cold of [false, true]) { const seen = new Set<string>(), w = new Weather(rng(3)); for (let i = 0; i < 400; i++) { w.t = 0; w.step(.01, cold); seen.add(w.kind) } expect(seen.has('snow')).toBe(cold); expect(seen.has('rain')).toBe(true) } })
 })

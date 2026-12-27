@@ -4,10 +4,10 @@ import { canInstall, install, needsHomeScreen, onInstallable, touch } from '../c
 import { saveSettings, type Settings } from '../core/settings'
 import { daylight, SEASONS, type Season } from '../core/season'
 import { key } from './hud'
+import type { Kind as Sky } from '../sim/weather'
 import { icon, type Icon } from './icons'
 import { STAMPS, type Save } from './missions'
 import { PLACES, TOURS } from './places'
-type Sky = 'clear' | 'cloudy' | 'rain'
 export const LOGO = '<div class="logo"><span>熊本市</span><b>KUMA<i>MOTION</i></b></div>'
 export class Menu {
   readonly el: HTMLDivElement; private col: HTMLDivElement; private panel: HTMLDivElement; private cur = ''
@@ -25,7 +25,7 @@ export class Menu {
     const P = this.panel; P.innerHTML = ''; const H = (l: string) => { const e = document.createElement('h3'); e.textContent = l; P.append(e) }, row = (c = 'chips') => { const e = document.createElement('div'); e.className = c; P.append(e); return e }, chip = (r: HTMLElement, h: string, on: boolean, f: () => void) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' sel' : ''); b.innerHTML = h; b.onclick = f; r.append(b) }
     H(t('Waktu', 'Time of day')); const a = row(), h = this.cb.hour(); const [up, dn] = daylight(); for (const [v, i, e] of [[Math.max(6, up + .35), 'Pagi', 'Morning'], [11.5, 'Siang', 'Midday'], [15.6, 'Sore', 'Afternoon'], [dn - .36, 'Senja', 'Dusk'], [Math.max(20.2, dn + 1), 'Malam', 'Night'], [1.5, 'Larut malam', 'Late night']] as [number, string, string][]) chip(a, t(i, e), Math.abs(h - v) < .8, () => { this.cb.hour(v); this.places() })
     H(t('Musim', 'Season')); const sr = row(), sn = this.cb.season(); for (const k of Object.keys(SEASONS) as Season[]) chip(sr, t(...SEASONS[k].name), k === sn, () => { this.cb.season(k); this.places() })
-    H(t('Cuaca', 'Weather')); const b = row(), k = this.cb.sky(); for (const [v, i, e] of [['clear', 'Cerah', 'Clear'], ['cloudy', 'Berawan', 'Cloudy'], ['rain', 'Hujan', 'Rain']] as [Sky, string, string][]) chip(b, t(i, e), k === v, () => { this.cb.sky(v); this.places() })
+    H(t('Cuaca', 'Weather')); const b = row(), k = this.cb.sky(); for (const [v, i, e] of [['clear', 'Cerah', 'Clear'], ['cloudy', 'Berawan', 'Cloudy'], ['rain', 'Hujan', 'Rain'], ['snow', 'Salju', 'Snow'], ['white', 'Cerah bersalju', 'Clear after snow']] as [Sky, string, string][]) chip(b, t(i, e), k === v, () => { this.cb.sky(v); this.places() })
     H(t('Tur jalan kaki, berjalan sendiri sambil kamu melihat sekeliling', 'Guided walks that go by themselves while you look around')); const c = row('cards'); for (const q of TOURS) chip(c, `<b>${t(...q.name)}</b>${t(...q.about)}`, false, () => this.cb.stroll({ tour: q.id }))
     H(t('Mulai berjalan dari', 'Start walking from')); const d = row('cards'); for (const q of PLACES) chip(d, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
   }

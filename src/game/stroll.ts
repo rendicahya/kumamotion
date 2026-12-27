@@ -2,6 +2,7 @@
 import { daylight, season } from '../core/season'
 import type { Audio } from '../core/audio'
 import { t } from '../core/i18n'
+import { U } from '../gfx/shared'
 import { touch } from '../core/screen'
 import type { Input } from '../core/input'
 import { Path, clamp, dampAngle, wrapPi } from '../core/mathx'
@@ -57,7 +58,7 @@ export class Stroll {
     const P = this.player; this.idle = inp.lx || inp.ly ? 0 : this.idle + dt; if (this.tour) this.guide(dt, inp)
     if (this.cardT > 0) { this.cardT -= dt; if (this.cardT <= 0) this.card.classList.remove('on') }
     this.scanT -= dt; if (this.scanT <= 0) { this.scanT = .5; this.scan(); for (const p of PLACES) { const d = Math.hypot(P.x - p.at[0], P.z - p.at[1]), up = p.minY === undefined || P.y > p.minY; if (d < p.r && up && !this.seen.has(p.id) && this.cardT < 4 && P.mode !== 'tram') { if (p.id === 'sakura' && P.y > 25) continue; this.seen.add(p.id); this.note(p); break } if (d > p.r + 90) this.seen.delete(p.id) } }
-    const [up, dn] = daylight(), hr = this.clock.hour, night = hr < up - .9 || hr > dn + .35 ? 1 : 0; this.audio.ambient({ ...this.amb, night, dusk: !night && (hr > dn - 1.1 || hr < up), season: season.now, rain: 0, arcade: this.w.inArcade(P.x, P.z) }, dt)
+    const [up, dn] = daylight(), hr = this.clock.hour, night = hr < up - .9 || hr > dn + .35 ? 1 : 0; this.audio.ambient({ ...this.amb, night, dusk: !night && (hr > dn - 1.1 || hr < up), season: season.now, rain: U.uRain.value + U.uFall.value > .1 ? 1 : 0, hush: U.uSnow.value, arcade: this.w.inArcade(P.x, P.z) }, dt)
     if (P.seat) { if (use && touch.on) { P.seat = null; return '' } return `${key(touch.on ? 'E' : 'W')} ${t('Berdiri', 'Stand up')}` } if (P.mode !== 'foot' || this.tour) return ''
     for (const s of this.w.seats) if (Math.abs(s[0] - P.x) < 1.5 && Math.abs(s[2] - P.z) < 1.5 && Math.abs(s[1] - P.y) < 1) { if (use) { const open = (a: number) => this.col.ray(s[0], s[1] + 1.2, s[2], s[0] + Math.sin(a) * 40, s[1] + 1.2, s[2] + Math.cos(a) * 40)?.t ?? 1, yaw = open(s[3] + Math.PI) > open(s[3]) + .15 ? wrapPi(s[3] + Math.PI) : s[3], a = [Math.sin(yaw), Math.cos(yaw)]; const k = -P.people.benchTaken(s[0], s[2]) * .46; P.seat = [s[0] + a[0] * .1 + a[1] * k, s[1], s[2] + a[1] * .1 - a[0] * k, yaw]; this.cam.yaw = yaw; this.cam.pitch = 0 } return `${key('E')} ${t('Duduk', 'Sit down')}` } return ''
   }

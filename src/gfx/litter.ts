@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { def, season } from '../core/season'
 import { rng } from '../core/mathx'
-import { stdMat } from './shared'
+import { U, stdMat } from './shared'
 import type { World } from '../world/data'
 const FALL = 320, PER = 900, TREES = 18, SIZE = { spring: .056, summer: .06, autumn: .1, winter: .09 }
 function blade(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(), p = [[-.5, 0], [-.18, .3], [.24, .27], [.5, 0], [.24, -.27], [-.18, -.3]]; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p.flatMap(([x, z]) => [x, Math.abs(z) * .25, z])), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.flatMap(() => [0, 1, 0])), 3)); g.setIndex([0, 1, 5, 1, 2, 5, 2, 4, 5, 2, 3, 4]); return g }
@@ -24,7 +24,7 @@ export class Litter {
       this.key = id; let n = 0, q = 0; const L = near.filter(i => D.shed[T[i][2]]).sort((a, b) => Math.hypot(T[a][0] - C.x, T[a][1] - C.z) - Math.hypot(T[b][0] - C.x, T[b][1] - C.z)); for (const i of L) { if (q++ >= TREES) break; const [c, f] = D.shed[T[i][2]]!, u = this.under(i), m = Math.floor(u.length / 5 * f); for (let k = 0; k < m; k++) { const j = k * 5; this.M.compose(this.P.set(u[j], u[j + 1], u[j + 2]), this.Q.setFromEuler(this.E.set(0, u[j + 3], 0)), this.S.setScalar(sz * (.6 + u[j + 4] * .6))); this.bed.setMatrixAt(n, this.M); const v = u[j + 4]; this.bed.setColorAt(n++, this.C.setRGB(c[0] * v, c[1] * v, c[2] * v)) } }
       this.bed.count = n; this.bed.instanceMatrix.needsUpdate = true; if (this.bed.instanceColor) this.bed.instanceColor.needsUpdate = true
     }
-    const src = near.filter(i => (D.shed[T[i][2]]?.[1] ?? 0) > .5), max = src.length ? Math.min(D.fall, src.length * 45) : 0; this.air.visible = D.fall > 0 && rain < .5
+    const src = near.filter(i => (D.shed[T[i][2]]?.[1] ?? 0) > .5), max = src.length ? Math.min(D.fall, src.length * 45) : 0; this.air.visible = D.fall > 0 && rain + U.uFall.value < .5
     if (this.air.visible) { this.p.forEach((l, i) => {
       if (l.y > l.g) { l.y -= dt * (.42 + l.s * .4); l.x += (Math.sin(l.a + l.y * 1.7) * .5 + .4) * dt; l.z += (Math.cos(l.a * 1.3 + l.y * 1.4) * .45 + .15) * dt } else l.s -= dt * .12 // lies still for a while, then goes back up
       if (l.y < -90 || l.s < -.4 || Math.hypot(l.x - C.x, l.z - C.z) > 38) { if (i < max && Math.random() < .3) { const t = T[src[(Math.random() * src.length) | 0]], h = [11, 12, 11, 6][t[2]] * t[3], r = 4 * t[3], a = Math.random() * 6.283; l.x = t[0] + Math.cos(a) * r; l.z = t[1] + Math.sin(a) * r; l.g = this.w.groundAt(l.x, l.z) + .02; l.y = l.g + h * (.25 + Math.random() * .75); l.s = Math.random(); l.k = t[2] } else l.y = -99 }
