@@ -4,13 +4,18 @@ import { U } from '../gfx/shared'
 import { pointInPoly } from '../core/mathx'
 import type { World } from './data'
 export interface LampSpot { x: number; z: number; r: number; c: [number, number, number]; i: number }
+/** A rectangle of the light map with and without the lamps of one season. */
+export interface LampPatch { key: string; x: number; z: number; w: number; h: number; on: Uint16Array<ArrayBuffer>; off: Uint16Array<ArrayBuffer> }
+let patches: LampPatch[] = []; const lit = new Set<LampPatch>()
+/** Puts out the lamps of the other seasons and lights those of this one: keys start with the season's name. */
+export function seasonLamps(r: THREE.WebGLRenderer, now: string): void { for (const p of [...patches].sort((a, b) => +a.key.startsWith(now) - +b.key.startsWith(now))) { const on = p.key.startsWith(now); if (on === lit.has(p)) continue; const t = new THREE.DataTexture(on ? p.on : p.off, p.w, p.h, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; r.initTexture(U.uLamp.value); r.copyTextureToTexture(t, U.uLamp.value, null, new THREE.Vector2(p.x, p.z)); t.dispose(); if (on) lit.add(p); else lit.delete(p) } }
 /** Starts on the sky visibility as soon as the roofs are known; call the result with the lamps to finish the job. */
-export function startLightMap(w: World, roof: Float32Array, RN: number): (lamps: LampSpot[]) => Promise<void> {
+export function startLightMap(w: World, roof: Float32Array, RN: number): (lamps: LampSpot[], extra: Record<string, LampSpot[]>) => Promise<void> {
   const { x0: X0, z0: Z0, x1: X1, z1: Z1, nx, nz, s } = w.j, k = new Worker(new URL('./lightmap.worker.ts', import.meta.url), { type: 'module' })
-  const out = new Promise<{ lamp: Uint16Array<ArrayBuffer>; M: number; MZ: number; hgt: Uint16Array<ArrayBuffer>; HN: number; HZ: number }>((ok, no) => { k.onmessage = e => ok(e.data); k.onerror = e => no(new Error(e.message || 'light map')) })
+  const out = new Promise<{ lamp: Uint16Array<ArrayBuffer>; M: number; MZ: number; hgt: Uint16Array<ArrayBuffer>; HN: number; HZ: number; patches: LampPatch[] }>((ok, no) => { k.onmessage = e => ok(e.data); k.onerror = e => no(new Error(e.message || 'light map')) })
   k.postMessage({ h: w.h, nx, nz, s, box: [X0, Z0, X1, Z1], roof, RN })
-  return async lamps => {
-    k.postMessage({ lamps }); const o = await out; k.terminate()
+  return async (lamps, extra) => {
+    k.postMessage({ lamps, extra }); const o = await out; k.terminate(); patches = o.patches
     const t = new THREE.DataTexture(o.lamp, o.M, o.MZ, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: Uint16Array | null }).data = null }; U.uLamp.value = t; U.uMap.value.set(X0, Z0, 1 / (X1 - X0), 1 / (Z1 - Z0))
     // second channel, reaching a little beyond the shop fronts: metres under the roof of a shopping arcade, where neither rain nor snow gets in
     const hg = new Uint16Array(o.hgt.length * 2), dx = (X1 - X0) / o.HN, dz = (Z1 - Z0) / o.HZ, nine = THREE.DataUtils.toHalfFloat(9); for (let i = 0; i < o.hgt.length; i++) hg[i * 2] = o.hgt[i]

@@ -2,6 +2,7 @@
 import { Norm8, bytes, col8, f32, u8, u32 } from '../core/grow'
 import * as THREE from 'three'
 import type { GroundTextures } from '../world/terrain'
+import { LEAF, LEAF_PARS } from './leaves'
 import { stdMat } from './shared'
 export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20, room: 21 } as const
 export type RGB = [number, number, number]
@@ -63,9 +64,9 @@ export function solidMaterial(g: GroundTextures): THREE.MeshStandardMaterial {
 export function decalMaterial(g: GroundTextures): THREE.MeshStandardMaterial { return decal ??= make(g, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }) }
 function make(g: GroundTextures, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   return stdMat({ vertexColors: true, roughness: 1, ...extra }, {
-    key: 'solid', uniforms: { mA: { value: g.matA }, mN: { value: g.matN }, tO: { value: g.ortho } },
+    key: 'solid', uniforms: { ...LEAF, mA: { value: g.matA }, mN: { value: g.matN }, tO: { value: g.ortho } },
     vPars: 'attribute float aL; varying float vL; varying vec2 vU;', vBegin: 'vL=aL; vU=uv;',
-    fPars: 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;\n#ifdef LITE\n#define REL(p) vec4(.5,.5,.85,0.)\n#else\n#define REL(p) texture(mN,p)\n#endif\n',
+    fPars: LEAF_PARS + 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;\n#ifdef LITE\n#define REL(p) vec4(.5,.5,.85,0.)\n#else\n#define REL(p) texture(mN,p)\n#endif\n',
     color: /* glsl */`
 int L=int(vL+.5); vec3 vc=pow(diffuseColor.rgb,vec3(2.2)); sN=vec3(0.,0.,1.); sR=.7; sM=0.; sG=0.; vec3 col=vc; float cdS=distance(vWP,cameraPosition);
 if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=REL(vec3(uv,ly)); float mean=L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
@@ -78,6 +79,7 @@ if(L==19){ // hollow concrete blocks, streaked by rain from the top
 if(L==20){ // clipped evergreen hedge
  vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=REL(vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; }
 if(L!=15&&L!=17&&L!=21) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
+{ float px=max(length(dFdx(vWP.xz)),length(dFdy(vWP.xz))); if(uLeafS>0.&&L<=12&&vWN.y>.9&&abs(hAG)<.7&&hR.g<1.){ vec4 lf=leaves(vWP.xz,(vWP.xz-uMap.xy)*uMap.zw,.85,px); col=mix(col,lf.rgb,lf.a); sR=mix(sR,.8,lf.a); } }
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=sR;',
     normal: `metalnessFactor=sM;

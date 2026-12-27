@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { loadArray, loadTex } from '../core/assets'
 import { lean } from '../gfx/release'
+import { LEAF, LEAF_PARS } from '../gfx/leaves'
 import { stdMat } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
@@ -54,8 +55,8 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
 }
 function groundMaterial(u: Record<string, THREE.IUniform>): THREE.MeshStandardMaterial {
   return stdMat({ roughness: 1, metalness: 0 }, {
-    key: 'ground', uniforms: u,
-    fPars: /* glsl */`
+    key: 'ground', uniforms: { ...u, ...LEAF },
+    fPars: LEAF_PARS + /* glsl */`
 uniform sampler2D tA,tB,tN,tO; uniform sampler2DArray mA,mN;
 vec3 gN; float gR;
 #ifdef LITE
@@ -114,6 +115,7 @@ if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x
 // steep ground: dry-stone castle walls, concrete revetments along the rivers
 float steep=smoothstep(.80,.66,gW.y)*(1.-rd*smoothstep(.5,.66,gW.y));
 if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.94)*.35+c*.33; c=mix(c,c*vec3(.55,.66,.42),mo*.6)*mix(.7,1.12,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
+{ float px=max(length(dFdx(vWP.xz)),length(dFdy(vWP.xz))); if(uLeafS>0.){ vec4 lf=leaves(vWP.xz,guv,(1.-steep)*(1.-arc)*mix(1.,.16+.75*smoothstep(1.3,.1,dc),car)*mix(1.,.35,tram),px); col=mix(col,lf.rgb,lf.a); gR=mix(gR,.8,lf.a); } } // carriageways are swept clean by the wheels, the gutters gather it
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));
 diffuseColor.rgb=col; wetK=1.-.86*max(grass,sand)*(1.-rd);
 snowN=gW; if(uSnow>.004){ float tk=min(min(abs(dc-1.),abs(dc-2.45)),min(abs(dc-4.1),abs(dc-5.5)))+(vn(vWP.xz*.7)-.5)*.3; float tr=1.-smoothstep(.16,.46,tk); // wheels keep two strips of every lane clear, feet the middle of the pavement
