@@ -1,6 +1,7 @@
 // Uniforms and shader plumbing shared by every world material: cascaded shadows, lamp-light map, sky visibility, wetness and aerial fog.
 import * as THREE from 'three'
 import type { CSM } from 'three/addons/csm/CSM.js'
+import { P, SOFT_PARS } from './penumbra'
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); black.needsUpdate = true
 export const U = {
   uTime: { value: 0 }, uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 },
@@ -21,7 +22,7 @@ float fbm2(vec2 p){return vn(p)*.55+vn(p*2.13+7.1)*.29+vn(p*4.37+3.7)*.16;}
 `
 let csm: CSM | null = null
 /** Set before any material is made: every shader is then built in its short form, for modest graphics processors. */
-export const look = { lite: false }
+export const look = { lite: false, soft: false }
 export const setCSM = (c: CSM | null) => { csm = c }
 export interface PatchOpts {
   key: string; uniforms?: Record<string, THREE.IUniform>
@@ -49,7 +50,7 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
   const prev = m.onBeforeCompile
   m.onBeforeCompile = (s, r) => {
     prev.call(m, s, r)
-    Object.assign(s.uniforms, U, o.uniforms ?? {})
+    Object.assign(s.uniforms, U, look.soft ? P : {}, o.uniforms ?? {})
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform float uTime,uNight; uniform vec2 uWind;\n${o.vPars ?? ''}`)
       .replace('#include <defaultnormal_vertex>', `${o.vNormal ?? ''}\n#include <defaultnormal_vertex>\n{ vec3 on=objectNormal;\n#ifdef USE_INSTANCING\n on=mat3(instanceMatrix)*on;\n#endif\n vWN=normalize(mat3(modelMatrix)*on); }`)
@@ -67,6 +68,7 @@ export function patch<T extends THREE.MeshStandardMaterial>(m: T, o: PatchOpts):
  if(wetF>.01${look.lite ? '&&false' : ''}){ vec3 wv=normalize(vWP-cameraPosition), wr=reflect(wv,normalize(vec3(vn(vWP.xz*3.1)-.5,9.,vn(vWP.zx*2.7+9.)-.5))); float fr=.04+.96*pow(1.-clamp(wr.y,0.,1.),4.); float rd=min(4.2/max(wr.y,.05),34.); vec3 rl=vec3(0.); for(int i=1;i<4;i++){ rl+=texture2D(uLamp,(vWP.xz+wr.xz*rd*float(i)*.42-uMap.xy)*uMap.zw).rgb; } rl/=3.; totalEmissiveRadiance+=rl*rl*.3*fr*wetF*uNight; } } }\n${o.emissive ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{ float sv=mix(envS.a,1.,smoothstep(1.,22.,hAG)); sv=.34+.66*sv; reflectedLight.indirectDiffuse*=sv; reflectedLight.indirectSpecular*=mix(sv,1.,.25)*(1.-.62*wetF); reflectedLight.indirectDiffuse+=diffuseColor.rgb*uSunCol*.022;\n${o.ao ?? ''} }`)
       .replace('#include <fog_fragment>', `${o.end ?? ''}\n${o.fog === false ? '' : 'gl_FragColor.rgb=aerial(gl_FragColor.rgb,vWP);'}\n if(any(isnan(gl_FragColor))||any(isinf(gl_FragColor))) gl_FragColor=vec4(0.,0.,0.,1.); gl_FragColor.rgb=clamp(gl_FragColor.rgb,0.,60.);`)
+    if (look.soft) s.fragmentShader = '#define SOFT_SUN\n' + s.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_PARS)
     // rough surfaces reflect a blur that hardly differs from the diffuse sky light: reuse that instead of looking it up
     if (look.lite) s.fragmentShader = '#define LITE\n' + s.fragmentShader.replace('#include <lights_fragment_maps>', '#if defined( USE_ENVMAP ) && defined( RE_IndirectDiffuse )\n iblIrradiance+=getIBLIrradiance(geometryNormal); if(material.roughness<.5) radiance+=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness); else radiance+=iblIrradiance*RECIPROCAL_PI;\n#endif')
   }

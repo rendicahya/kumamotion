@@ -21,11 +21,11 @@ export function loadSettings(): Settings {
   if (touch.on && !o?.touch) { s.quality = 'lite'; s.touch = true; saveSettings(s) } else if (!o) { s.quality = suggest(gpuName(), (navigator as { deviceMemory?: number }).deviceMemory); saveSettings(s) } return s
 }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode */ } }
-/** lite: simpler shaders and post-processing; half: ground maps at half size; floor: how far the automatic resolution may drop. */
-export interface QualityProfile { matScale: number; shadow: number; cascades: number; shadowFar: number; pixelRatio: number; floor: number; ao: boolean; bloom: boolean; lite: boolean; half: boolean; far: number; cars: number; peds: number; treeNear: number; treeFar: number; lodK: number }
+/** rich: light shafts, shadows that soften with distance and mirrored water; lite: simpler shaders and post-processing; half: ground maps at half size; floor: how far the automatic resolution may drop. */
+export interface QualityProfile { matScale: number; shadow: number; cascades: number; shadowFar: number; pixelRatio: number; floor: number; ao: boolean; bloom: boolean; rich: boolean; lite: boolean; half: boolean; far: number; cars: number; peds: number; treeNear: number; treeFar: number; lodK: number }
 export const PROFILES: Record<Quality, QualityProfile> = {
-  lite: { matScale: .5, shadow: 1024, cascades: 1, shadowFar: 48, pixelRatio: .62, floor: .4, ao: false, bloom: false, lite: true, half: true, far: 2600, cars: 18, peds: 45, treeNear: 11, treeFar: 520, lodK: .4 },
-  low: { matScale: .5, shadow: 1024, cascades: 2, shadowFar: 90, pixelRatio: .8, floor: .6, ao: false, bloom: true, lite: false, half: true, far: 2600, cars: 30, peds: 80, treeNear: 26, treeFar: 1e9, lodK: .6 },
-  medium: { matScale: .5, shadow: 2048, cascades: 2, shadowFar: 150, pixelRatio: 1, floor: .6, ao: true, bloom: true, lite: false, half: false, far: 5000, cars: 52, peds: 170, treeNear: 40, treeFar: 1e9, lodK: .85 },
-  high: { matScale: 1, shadow: 2048, cascades: 3, shadowFar: 260, pixelRatio: 1.25, floor: .6, ao: true, bloom: true, lite: false, half: false, far: 9000, cars: 84, peds: 290, treeNear: 58, treeFar: 1e9, lodK: 1.15 },
+  lite: { matScale: .5, shadow: 1024, cascades: 1, shadowFar: 48, pixelRatio: .62, floor: .4, ao: false, bloom: false, rich: false, lite: true, half: true, far: 2600, cars: 18, peds: 45, treeNear: 11, treeFar: 520, lodK: .4 },
+  low: { matScale: .5, shadow: 1024, cascades: 2, shadowFar: 90, pixelRatio: .8, floor: .6, ao: false, bloom: true, rich: false, lite: false, half: true, far: 2600, cars: 30, peds: 80, treeNear: 26, treeFar: 1e9, lodK: .6 },
+  medium: { matScale: .5, shadow: 2048, cascades: 2, shadowFar: 150, pixelRatio: 1, floor: .6, ao: true, bloom: true, rich: true, lite: false, half: false, far: 5000, cars: 52, peds: 170, treeNear: 40, treeFar: 1e9, lodK: .85 },
+  high: { matScale: 1, shadow: 2048, cascades: 3, shadowFar: 260, pixelRatio: 1.25, floor: .6, ao: true, bloom: true, rich: true, lite: false, half: false, far: 9000, cars: 84, peds: 290, treeNear: 58, treeFar: 1e9, lodK: 1.15 },
 }

@@ -4,7 +4,8 @@ import { CSM } from 'three/addons/csm/CSM.js'
 import { clamp, lerp, smooth } from '../core/mathx'
 import { def } from '../core/season'
 import type { QualityProfile } from '../core/settings'
-import { NOISE, U, setCSM } from './shared'
+import { softShadows, updateSoft } from './penumbra'
+import { NOISE, U, look, setCSM } from './shared'
 const RE = 6371e3, RA = 6471e3, HR = 8000, HM = 1200, BR = [5.8e-6, 13.5e-6, 33.1e-6], BM = 6e-6, BO = [.65e-6, 1.881e-6, .085e-6]
 const LAT = 32.8 * Math.PI / 180
 export function sunDir(h: number, o = new THREE.Vector3()): THREE.Vector3 { // hours, local solar-ish time
@@ -31,12 +32,12 @@ vec3 sky(vec3 d,vec3 s,float hz){ float y0=RE+10.; float dy=max(d.y,.02),L=hitS(
  vec3 tv=exp(-(BR*od.x+BM*hz*1.1*od.y+BO*od.x)); float w=smoothstep(0.,.4,s.y); return o*17.+vec3(.42,mix(.3,.47,w),mix(.3,.56,w))*smoothstep(-.2,.3,s.y)*(1.-tv); }
 `
 export class Sky {
-  readonly csm: CSM; readonly dome: THREE.Mesh; readonly sun = new THREE.Vector3(); private pm: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envRT: THREE.WebGLRenderTarget | null = null; private lastEnv = -99; private envMat: THREE.ShaderMaterial; private frame = 0
+  readonly csm: CSM; readonly dome: THREE.Mesh; readonly sun = new THREE.Vector3(); private pm: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envRT: THREE.WebGLRenderTarget | null = null; private lastEnv = -99; private envMat: THREE.ShaderMaterial; frame = 0
   hour = 15.6; cloud = .35; rain = 0; exposure = 1
   private u = { sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, amb: { value: new THREE.Color() }, hz: { value: 1 }, cl: { value: .4 }, k: { value: 1 }, night: U.uNight, time: U.uTime, env: { value: 0 }, gnd: { value: new THREE.Color() } }
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, private q: QualityProfile) {
     this.csm = new CSM({ camera, parent: scene, cascades: q.cascades, maxFar: q.shadowFar, mode: 'custom', shadowMapSize: q.shadow, shadowBias: -.00012, lightMargin: 260, lightFar: 900, lightNear: 1, customSplitsCallback: (n, _a, _f, br) => { br.push(...(n === 3 ? [.09, .32, 1] : n === 2 ? [.2, 1] : [1])) } }); this.csm.fade = q.cascades === 1
-    this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [.025, .07, .2][i]; l.shadow.radius = 1.6 }); setCSM(this.csm)
+    this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [.025, .07, .2][i]; l.shadow.radius = 1.6 }); setCSM(this.csm); if (q.rich && r.shadowMap.enabled) { softShadows(this.csm, q.shadow); look.soft = true }
     const mk = (env: number) => new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: !env, uniforms: { ...this.u, env: { value: env } },
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
@@ -77,6 +78,7 @@ void main(){ vec3 d=normalize(vD); vec3 c=sky(vec3(d.x,max(d.y,0.),d.z),sun,hz);
     this.exposure = lerp(1.0, 1.55, nk) * lerp(1, 1.25, cl * (1 - nk)) * lerp(1, 1.35, smooth(.3, .02, s.y) * (1 - nk))
     this.scene.environmentIntensity = lerp(1.22, 4.2, nk); void this.r; void this.q
   }
-  preRender() { this.dome.position.copy(this.camera.position); this.csm.update(); const n = this.csm.lights.length; this.frame++; const l = n === 2 ? undefined : this.csm.lights[n - 1]; if (l) { l.shadow.autoUpdate = false; if (this.frame % (n === 3 ? 3 : 2) === 0) l.shadow.needsUpdate = true } }
+  /** The farther shadows take turns: they cost the most and change the least. */
+  preRender() { this.dome.position.copy(this.camera.position); this.csm.update(); if (look.soft) updateSoft(this.csm, lerp(.0075, .024, smooth(.3, .85, this.cloud))); const n = this.csm.lights.length; this.frame++; const l = n === 2 ? undefined : this.csm.lights[n - 1]; if (l) { l.shadow.autoUpdate = false; if (this.frame < 4 || this.frame % (n === 3 ? 4 : 2) === (n === 3 ? 3 : 1)) l.shadow.needsUpdate = true } if (n === 3) { const m = this.csm.lights[1]; m.shadow.autoUpdate = false; if (this.frame < 4 || this.frame % 2 === 0) m.shadow.needsUpdate = true } }
   resize() { this.csm.updateFrustums() }
 }
