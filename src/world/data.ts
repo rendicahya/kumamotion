@@ -20,12 +20,13 @@ export interface WorldJson {
   marks: { cw: { c: [number, number]; t: [number, number]; w: number; d: number; s: number }[]; stop: number[][]; tomare: number[][]; dash: number[][]; center: number[][] }
   far: { t: number; g: number; l: number[] }[]; trees: [x: number, z: number, kind: number, scale: number, y?: number, yaw?: number][]
   props: { pole: number[][][]; lamp: number[][]; vend: number[][]; bus: number[][]; bike: number[][]; sign: number[][]; guard: number[][] }
-  parked: number[][]; /** x, z, height of the bed, 1 on a bridge */ rail: { fuji: number[]; kiku: number[]; yard: number[][]; cross: { n?: string; p: [number, number] }[] }; tram: { e: number[]; w: number[]; be: number[]; bw: number[]; spur: [number[], number[]]; stops: Stop[] }; buildings: Building[]
+  parked: number[][]; /** x, z, height of the bed, 1 on a bridge */ rail: { fuji: number[]; kiku: number[]; yard: number[][]; /** the two tracks of the JR Hohi line, one and the same outside the station */ hohi: number[][]; cross: { n?: string; p: [number, number] }[] }; tram: { e: number[]; w: number[]; be: number[]; bw: number[]; spur: [number[], number[]]; stops: Stop[] }; buildings: Building[]
 }
 interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, number, number, number] }
 /** Walkable floor above the terrain: a terrace, a stair or a footbridge. */
 export interface Deck { l: number[]; y: (x: number, z: number) => number; box: [number, number, number, number] }
 export class World {
+  /** bicycles in the parts of the city that are not loaded */ bikesAfar: [number, number][] = []
   readonly decks: Deck[] = []; private over = new Map<number, { b: BridgeRt[]; d: Deck[] }>() // what spans each 16 m cell
   private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
   /** ground and water level in whole centimetres, one value per metre; water is 0 where it is dry */ readonly h: Int16Array; readonly wy: Int16Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
@@ -64,6 +65,8 @@ export class World {
   city(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
   /** Nearest point of the built-up area. */
   keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; const W = this.win ?? [-1e9, -1e9, 1e9, 1e9]; for (const r of this.j.live) { const a = Math.max(r[0], W[0]), b = Math.max(r[1], W[1]), c = Math.min(r[2], W[2]), d = Math.min(r[3], W[3]); if (c - a < 2 * m || d - b < 2 * m) continue; const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
+  /** Evens out what a vanished building left behind in the survey of the ground. */
+  level(x0: number, z0: number, x1: number, z1: number, lo: number, hi: number) { const { nx, nz, s } = this.j, a = Math.max(0, Math.floor((x0 - this.j.x0) / s)), b = Math.min(nx - 1, Math.floor((x1 - this.j.x0) / s)), c = Math.max(0, Math.floor((z0 - this.j.z0) / s)), d = Math.min(nz - 1, Math.floor((z1 - this.j.z0) / s)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * nx + i; this.h[k] = Math.min(hi * 100, Math.max(lo * 100, this.h[k])) } }
   heightAt(x: number, z: number): number {
     const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? .125 : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100
@@ -103,6 +106,7 @@ function crop(j: WorldJson, o: { x: number; z: number; size: number }): Crop {
 }
 /** Drops what stands outside the loaded part; the houses just beyond it stay as plain blocks. Streets and junctions keep their numbers. */
 function thin(w: World): void {
+  w.bikesAfar = w.j.props.bike.filter(([x, z]) => !w.here(x, z, -20)).map(([x, z]) => [x, z])
   const J = w.j, z = Object.values(ZONES).filter(b => meet(b, w.win!)), kept = (x: number, y: number) => w.here(x, y) || z.some(b => x > b[0] && y > b[1] && x < b[2] && y < b[3]), REACH = 560
   const near: Building[] = [], far = J.far.filter(f => w.here(f.l[0] / 10, f.l[1] / 10, -900)); J.buildings.forEach((b, i) => { b.i = i; const l = b.p[0].l[0], x = l[0] / 100, y = l[1] / 100; if (kept(x, y)) near.push(b); else if (w.here(x, y, -REACH)) for (const p of b.p) far.push({ t: p.t, g: p.g, l: p.l[0].filter((_, k) => k % 4 < 2).map(v => v / 10) }) }); J.buildings = near; J.far = far
   const pt = (m: number) => (q: readonly [number, number, ...unknown[]] | number[]) => w.here(q[0], q[1], -m), ln = (l: number[]) => w.sees(l, 30), P = J.props; J.trees = J.trees.filter(pt(240)); J.curbs = J.curbs.filter(ln); J.eline = J.eline.filter(ln); J.parked = J.parked.filter(pt(20)); for (const k of ['stop', 'tomare', 'dash', 'center'] as const) J.marks[k] = J.marks[k].filter(ln); J.marks.cw = J.marks.cw.filter(c => w.here(c.c[0], c.c[1], -40))

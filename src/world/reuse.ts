@@ -1,0 +1,47 @@
+// The second-hand shop on the bypass beside the Tsuboi river park: white hall, glass front under a row of red pictograms, a corner entrance behind a round column, and the square sign tower. After street photos.
+import * as THREE from 'three'
+import { rng } from '../core/mathx'
+import { ranged } from '../gfx/range'
+import { Geo, L, meshOf, type RGB } from '../gfx/solid'
+import { SIGN, SignGeo, type CityMaterials } from './buildings'
+import type { Collider } from './collide'
+import type { World } from './data'
+import { block, Face, lid, type Hole, type P2, type P3 } from './face'
+import type { LampSpot } from './lightmap'
+const WHITE: RGB = [.92, .92, .91], SEAM: RGB = [.78, .78, .78], NAVY: RGB = [.09, .13, .36], RED: RGB = [.72, .1, .14], BLACK: RGB = [.07, .07, .08], BLIND: RGB = [.86, .86, .85], ROOF: RGB = [.7, .71, .71], STEEL: RGB = [.7, .71, .72], ORANGE: RGB = [.95, .33, .08]
+export const inReuse = (x: number, z: number): boolean => Math.hypot(x - 1482.5, z + 2081.7) < 1.6
+/** x of the west front, north end, south end, where the high part stops and where the hall ends. */
+const X0 = 1466.4, ZN = -2097.4, ZS = -2070.6, X1 = 1479.5, X2 = 1497.6
+export function prepareReuse(w: World): void {
+  w.level(1465, -2101, 1499, -2068, 12.2, 12.7)
+  const J = w.j, P = J.props, off = (q: readonly unknown[]) => { const x = q[0] as number, z = q[1] as number; return !(x > 1463.8 && x < 1499 && z > -2099 && z < -2068) }; for (const l of [J.trees, J.parked, P.bike, P.vend] as unknown[][][]) for (let i = l.length - 1; i >= 0; i--) if (!off(l[i])) l.splice(i, 1)
+  P.vend.push([1481.2, ZS + .55, 0, 0], [1482.4, ZS + .55, 0, 1]); for (let i = 0; i < 7; i++) if (i !== 4) P.bike.push([1485.6 + i * .66, ZS + 1.25, Math.PI + .12 * Math.sin(i * 7)])
+}
+export function buildReuse(w: World, col: Collider, mats: CityMaterials): { group: THREE.Group; lamps: LampSpot[] } {
+  const group = new THREE.Group(), lamps: LampSpot[] = [], g = new Geo(), sg = new SignGeo(), R = rng(22), S = SIGN.name, y = Math.max(w.heightAt(X0 - .5, -2084), w.heightAt(1474, ZS + .6), w.heightAt(X0 - .5, -2072)) + .08, Y = (v: number) => y + v, TOP = 8.5, LOW = 5.3, GL = 3.4, CZ = -2078.6, CX = 1473.4; group.name = 'reuse'
+  const glass = (F: Face, u0: number, u1: number, n: number, door?: number) => { F.q(u0, u1, y - .3, Y(GL), -.02, BLACK, L.paint); for (let i = 0; i < n; i++) { const a = u0 + (u1 - u0) * i / n + .04, b = u0 + (u1 - u0) * (i + 1) / n - .04; F.q(a, b, Y(.12), Y(2.35), .01, [.2, .21, .21], L.glass); F.q(a, b, Y(2.42), Y(GL - .06), .01, BLIND, L.paint); if (R() < .62 && i !== door && i !== (door ?? -9) + 1) F.q(a + .1, b - .1, Y(1.05), Y(1.95), .02, [.62, .1, .12], L.paint); if (i === door || i === (door ?? -9) + 1) F.bar(i === door ? b - .1 : a + .04, i === door ? b - .05 : a + .09, Y(.9), Y(1.6), 0, .06, STEEL, L.metal); F.q(a, b, Y(2.36), Y(2.4), .02, BLACK, L.paint) } F.q(u0 + .2, u1 - .2, Y(2.2), Y(2.26), .014, [1, .96, .88], L.glow) }
+  const seams = (F: Face, v0: number, v1: number) => { for (let v = v0 + .62; v < v1; v += .62) F.q(0, F.len, Y(v), Y(v) + .015, .005, SEAM, L.plain) }
+  // ground floor, set back behind the corner
+  const G: P2[] = [[X0, ZN], [X0, CZ], [CX, ZS], [X1, ZS], [X1, ZN + 4.8]]
+  block(g, col, G, y, Y(GL), ROOF, F => { const west = F.nx < -.95, diag = F.nx < -.2 && F.nz > .2, south = F.nz > .95; if (west) { const n = 4, b = F.len / n; F.q(0, F.len, y - .5, Y(GL), -.1, WHITE, L.paint); for (let i = 0; i < n; i++) { const a = i * b + .5, e = (i + 1) * b - .1; glass(F, a, e, 4); F.bar(i * b - (i ? .1 : 0), a, y - .5, Y(GL), -.1, .1, WHITE, L.paint) } } else if (diag) glass(F, 0, F.len, 6, 2); else if (south) glass(F, 0, F.len, 4); else F.q(0, F.len, y - .5, Y(GL), 0, WHITE, L.paint) })
+  // the upper floor reaches over the entrance
+  { const U: P2[] = [[X0, ZN], [X0, ZS], [X1, ZS], [X1, ZN + 4.8]]; { const F = new Face(g, [CX, ZS], [X0, ZS]); void F; const a: P3 = [X0, Y(GL), CZ], b: P3 = [CX, Y(GL), ZS], c: P3 = [X0, Y(GL), ZS]; g.tri(a, b, c, [.88, .88, .87], L.paint) }
+    block(g, col, U, Y(GL + 2), Y(TOP), ROOF, F => { F.q(0, F.len, Y(GL), Y(TOP - .5), 0, WHITE, L.paint); seams(F, GL, TOP - .5); F.bar(-.04, F.len + .04, Y(TOP - .18), Y(TOP), -.1, .05, RED, L.paint); F.bar(-.04, F.len + .04, Y(TOP - .5), Y(TOP - .18), -.1, .05, NAVY, L.paint)
+      if (F.nx < -.95) { for (let i = 0; i < 12; i++) { const c = F.P(1.6 + i * 2.13, Y(6.72), .03); sg.rect(c[0], c[1], c[2], 1.86, 1.86, F.nx, F.nz, S['pic' + i], .25) } const c = F.P(6.2, Y(4.65), .03); sg.rect(c[0], c[1], c[2], 4.6, 1.5, F.nx, F.nz, S.uruR, .3) }
+      if (F.nz > .95) { const c = F.P(F.len * .52, Y(6.5), .03); sg.rect(c[0], c[1], c[2], 8.8, 2.2, F.nx, F.nz, S.second, .5) } })
+    for (let i = 0; i < 9; i++) { const z = ZN + 2 + i * 2.9; g.rod([X0, Y(TOP), z], [X0 - .9, Y(TOP + .55), z], .025, STEEL, L.metal, 4); g.box(X0 - .95, Y(TOP + .42), z, .16, .14, .2, 0, [.8, .8, .8], L.paint, { bottom: true }); if (i % 2) lamps.push({ x: X0 - 1.6, z, r: 7, c: [1, .97, .92], i: .8 }) } }
+  // navy canopy round the corner and the thick white column under it
+  { const c0 = GL + .02, c1 = GL + .92, out = 1.15, A: P2 = [X0 - out, CZ - 1.6], B: P2 = [X0 - out, ZS + out], C: P2 = [CX + 1.6, ZS + out], ring: P2[] = [[X0 + .02, CZ - 1.6], A, B, C, [CX + 1.6, ZS - .02], [X0 + .02, ZS - .02]]; lid(g, ring, Y(c1), [.5, .52, .6], L.paint); for (const [p, q] of [[ring[0], A], [A, B], [B, C], [C, ring[4]]]) { const F = new Face(g, p, q); F.q(0, F.len, Y(c0), Y(c1), 0, NAVY, L.paint); F.q(0, F.len, Y(c0), Y(c0 + .07), .01, WHITE, L.paint) } const dn = (p: P2): P3 => [p[0], Y(c0), p[1]]; g.quad(dn([X0, CZ - 1.6]), dn([X0, ZS + out]), dn(B), dn(A), [.87, .87, .86], L.paint); g.quad(dn([X0, ZS + out]), dn([X0, ZS]), dn([CX + 1.6, ZS]), dn(C), [.87, .87, .86], L.paint); g.quad(dn(A), dn(B), dn([X0, ZS + out]), dn([X0, CZ - 1.6]), [.87, .87, .86], L.paint); g.quad(dn(C), dn([CX + 1.6, ZS]), dn([X0, ZS]), dn([X0, ZS + out]), [.87, .87, .86], L.paint)
+    const s = new Face(g, B, C), t = new Face(g, A, B), p = s.P(s.len * .62, Y(c0 + .48), .02), q = t.P(t.len * .4, Y(c0 + .48), .02); sg.rect(p[0], p[1], p[2], 2.4, .8, s.nx, s.nz, S.uruN, .5); void q; const px = X0 + .35, pz = ZS - .35; g.cyl(px, y - .4, pz, .52, .52, GL + .45, 22, WHITE, L.paint, false); col.addPost({ x: px, z: pz, r: .55, y0: y - 1, y1: Y(GL) })
+    for (const [x, z] of [[X0 + 1.4, ZS - 1.2], [X0 + .8, CZ + 2.2], [CX - 1, ZS + .4]]) { g.box(x, Y(GL - .05), z, .3, .05, .3, 0, [1, .97, .9], L.glow, { bottom: true }); lamps.push({ x, z, r: 6, c: [1, .96, .88], i: 1 }) }
+    { const pv: P2[] = [[X0 - .9, CZ - 1], [X0 - .9, ZS + .9], [CX + 1.4, ZS + .9], [CX + 1.4, ZS], [X0, CZ - 1]]; lid(g, pv, y, [.62, .58, .54], L.tile); w.addDeck([X0 - .9, CZ - 1, X0 - .9, ZS + .9, CX + 1.4, ZS + .9, CX + 1.4, ZS, X0, CZ - 1], y); for (let i = 0; i + 1 < 3; i++) { const F = new Face(g, pv[i], pv[i + 1]); F.q(0, F.len, y - .4, y, 0, [.58, .57, .55], L.concrete) } } }
+  // the sign tower
+  { const a = 1468.4, b = 1477.2, c = -2080.4, e = -2071.6, T = 17.2, N = 12.7; block(g, col, [[a, c], [a, e], [b, e], [b, c]], Y(TOP - 1), Y(T), ROOF, F => { F.q(0, F.len, Y(TOP - .6), Y(N), 0, WHITE, L.paint); for (let v = TOP + .9; v < N; v += 1.05) F.q(0, F.len, Y(v), Y(v) + .015, .005, SEAM, L.plain); F.q(0, F.len, Y(N), Y(T), .03, NAVY, L.paint); if (F.nx < .5) { const m = F.P(F.len / 2, Y((N + T) / 2), .06); sg.rect(m[0], m[1], m[2], 6.45, 4.3, F.nx, F.nz, S.secondT, .6) } for (const u of [1.4, F.len / 2, F.len - 1.4]) { g.rod(F.P(u, Y(T)), F.P(u, Y(T + .5), 1.1), .03, STEEL, L.metal, 4); const p = F.P(u, Y(T + .38), 1.15); g.box(p[0], p[1], p[2], .2, .16, .2, F.r, [.75, .75, .75], L.paint, { bottom: true }) } }) }
+  // the lower hall behind, its south wall stepping down along a slope
+  { const l: P2[] = [[X1, ZN + 4.8], [X1, ZS], [X2, ZS], [X2, -2086]]; block(g, col, l, y, Y(LOW), ROOF, F => { const south = F.nz > .95, east = F.nx > .95, holes: Hole[] = south ? [[13.6, 16.6, Y(0), Y(2.7)]] : east ? [[2, 5, Y(0), Y(3)]] : []; if (F.nx < -.5) return; F.cut(0, F.len, y - .5, Y(LOW), holes, WHITE, L.paint, .3); seams(F, .2, LOW); F.bar(-.03, F.len + .03, Y(LOW - .1), Y(LOW + .12), -.1, .06, [.8, .8, .8], L.metal); for (const h of holes) F.q(h[0], h[1], h[2], h[3], -.28, [.62, .63, .64], L.metal) })
+    const wedge = (z: number, m: number) => { const a: P3 = [X1, Y(LOW), z], b: P3 = [X1 + 5.2, Y(LOW), z], c: P3 = [X1, Y(TOP - .1), z]; if (m > 0) g.tri(a, b, c, WHITE, L.paint); else g.tri(b, a, c, WHITE, L.paint) }; wedge(ZS, 1); wedge(ZS - .25, -1); g.quad([X1, Y(TOP - .1), ZS], [X1 + 5.2, Y(LOW), ZS], [X1 + 5.2, Y(LOW), ZS - .25], [X1, Y(TOP - .1), ZS - .25], WHITE, L.paint); for (const x of [1484, 1490.5]) for (const z of [-2076, -2081]) g.box(x, Y(LOW), z, .9, 1.1, .5, 0, [.75, .76, .76], L.paint) }
+  // cones along the way in
+  for (const [x, z] of [[1474.8, -2068.6], [1478.2, -2068.3], [1484.2, -2066.6], [1466.8, -2065.4]]) { const h = w.heightAt(x, z); g.box(x, h, z, .19, .04, .19, .2, [.12, .12, .12], L.paint); g.cyl(x, h + .04, z, .14, .025, .66, 12, ORANGE, L.paint); g.cyl(x, h + .3, z, .092, .068, .14, 12, WHITE, L.paint, false) }
+  w.spots.push({ x: X0 - 1.6, z: -2084, nx: 1, nz: 0, tram: true }, { x: 1476.5, z: ZS + 1.8, nx: 0, nz: -1, tram: true })
+  for (const o of [meshOf(g.build(), mats.solid), meshOf(sg.build(), mats.sign, false)]) if (o) group.add(ranged(o, 900)); return { group, lamps }
+}

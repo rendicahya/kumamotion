@@ -10,4 +10,6 @@ const P: Partial<Record<Icon, string>> = {
   radio: 'M9 17.5V6l10-2v11.5M9 17.5a2.5 2 0 1 1-5 0 2.5 2 0 0 1 5 0zM19 15.5a2.5 2 0 1 1-5 0 2.5 2 0 0 1 5 0z', job: 'M7.5 9h9l1.7 4H20v4.5H4V13h1.8zM10 9V6h4v3M6.5 17.5v2M17.5 17.5v2M5.8 13h12.4', siren: 'M7.5 16.5V12a4.5 4.5 0 0 1 9 0v4.5M5 20h14v-3.5H5zM12 5V3M5.5 7.5 4 6M18.5 7.5 20 6',
   use: 'M9 12V5.2a1.5 1.5 0 0 1 3 0V10l5 1a2 2 0 0 1 1.6 2.3L18 18a3 3 0 0 1-3 2.5h-3.2a3 3 0 0 1-2.4-1.2L5.4 14a1.5 1.5 0 0 1 2.3-1.9L9 13.4', auto: 'M6 12.5l6-6 6 6M6 18.5l6-6 6 6', flip: 'M5 12a7 7 0 1 1 2.2 5.1M5 20v-4.5h4.5', close: 'M6 6l12 12M18 6 6 18', stick: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
 }
+/** The bare outline, for drawing on a canvas. */
+export const outline = (n: Icon) => P[n] ?? ''
 export const icon = (n: Icon) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n] ?? ''}"/></svg>`
