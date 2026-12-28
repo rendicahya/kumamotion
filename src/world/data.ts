@@ -55,6 +55,9 @@ export class World {
   rim(x: number, z: number) { const b = this.win, f = this.full; return b ? Math.min(b[0] > f.x0 + 1 ? x - b[0] : 1e9, b[1] > f.z0 + 1 ? z - b[1] : 1e9, b[2] < f.x1 - 1 ? b[2] - x : 1e9, b[3] < f.z1 - 1 ? b[3] - z : 1e9) : 1e9 }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
   readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** joined to the streets at its far end too */ both?: boolean; /** crowd weight */ w?: number; /** indoors, on one of several storeys: height of each point */ y?: number[]}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** height, where storeys lie above it */ y?: number; /** on a chair */ sit?: boolean; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  /** Turns nobody makes, from one street into another: across a median or against a slip road. */ readonly noTurn: [number, number][] = []
+  /** Pavements laid by hand along a mapped street, in place of the ones derived from its width; `ride`: a cycle path; `node`: where its ends connect, if not at those of the street. */ readonly foot = new Map<number, { p: number[]; half: number; w: number; ride?: true; node?: [number, number] }[]>()
+  /** Bridges built by hand: the box they lie in and the height of the road, null beside it. */ readonly spans: { box: Box; y: (x: number, z: number) => number | null }[] = []
   /** Moving stairs: outline, height, metres per second along x and z. */ readonly belts: { l: number[]; y: (x: number, z: number) => number; vx: number; vz: number }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
@@ -70,6 +73,12 @@ export class World {
   /** Ceilings low enough to get between the camera and the player. */ readonly ceilings: { l: number[]; y: number }[] = []
   /** Evens out what a vanished building left behind in the survey of the ground. */
   level(x0: number, z0: number, x1: number, z1: number, lo: number, hi: number) { const { nx, nz, s } = this.j, a = Math.max(0, Math.floor((x0 - this.j.x0) / s)), b = Math.min(nx - 1, Math.floor((x1 - this.j.x0) / s)), c = Math.max(0, Math.floor((z0 - this.j.z0) / s)), d = Math.min(nz - 1, Math.floor((z1 - this.j.z0) / s)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { const k = j * nx + i; this.h[k] = Math.min(hi * 100, Math.max(lo * 100, this.h[k])) } }
+  /** The survey of the ground with the roads that cross rivers laid over it: what the light of street lamps falls on. */
+  topped(): Int16Array<ArrayBuffer> {
+    const o = this.h.slice(), { nx, nz, s, x0, z0 } = this.j, over = (b: Box, y: (x: number, z: number) => number | null) => { for (let j = Math.max(0, Math.floor((b[1] - z0) / s)); j <= Math.min(nz - 1, (b[3] - z0) / s); j++) for (let i = Math.max(0, Math.floor((b[0] - x0) / s)); i <= Math.min(nx - 1, (b[2] - x0) / s); i++) { const v = y(x0 + (i + .5) * s, z0 + (j + .5) * s), k = j * nx + i; if (v !== null && v * 100 > o[k] + 250) o[k] = Math.round(v * 100) } }
+    for (const b of this.bridges) if (!b.foot && b.l > 0) over(b.box, (x, z) => { const { d, s } = b.path.nearest(x, z); if (d > Math.max(b.l, b.r)) return null; const i = b.path.seg(s), q = b.path.at(s), e = (x - q[0]) * q[3] - (z - q[1]) * q[2], t = (s - b.path.acc[i]) / (b.path.acc[i + 1] - b.path.acc[i] || 1); return e > b.l || e < -b.r ? null : b.ys[i] + (b.ys[i + 1] - b.ys[i]) * t })
+    for (const p of this.spans) over(p.box, p.y); return o
+  }
   heightAt(x: number, z: number): number {
     const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? .125 : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100

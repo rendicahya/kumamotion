@@ -1,10 +1,11 @@
 import type { Lang } from './i18n'
+import type { MouseMode } from './mouse'
 import { touch } from './screen'
 import type { Season } from './season'
 export type Quality = 'lite' | 'low' | 'medium' | 'high'
-export interface Settings { quality: Quality; lang: Lang; volume: number; music: number; sens: number; invertY: boolean; traffic: number; peds: number; season: Season; /** share of the preset's rendering resolution */ res: number; shadows: boolean; /** frames per second, 0 = no limit */ cap: number; fps: boolean; /** size of the on-screen buttons */ pads: number; /** first opened on a touch screen */ touch?: boolean }
+export interface Settings { quality: Quality; lang: Lang; volume: number; music: number; sens: number; invertY: boolean; mouse: MouseMode; traffic: number; peds: number; season: Season; /** share of the preset's rendering resolution */ res: number; shadows: boolean; /** frames per second, 0 = no limit */ cap: number; fps: boolean; /** size of the on-screen buttons */ pads: number; /** first opened on a touch screen */ touch?: boolean }
 const KEY = 'kumamotion.settings'
-const def: Settings = { quality: 'high', lang: 'id', volume: .8, music: .5, sens: 1, invertY: false, traffic: 1, peds: 1, season: 'autumn', res: 1, shadows: true, cap: 0, fps: false, pads: 1 }
+const def: Settings = { quality: 'high', lang: 'id', volume: .8, music: .5, sens: 1, invertY: false, mouse: 'auto', traffic: 1, peds: 1, season: 'autumn', res: 1, shadows: true, cap: 0, fps: false, pads: 1 }
 /** Name of the graphics processor, as far as the browser tells. */
 export function gpuName(): string { try { const g = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' }); if (!g) return ''; const x = g.getExtension('WEBGL_debug_renderer_info'), n = String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)); g.getExtension('WEBGL_lose_context')?.loseContext(); return n } catch { return '' } }
 /** A sensible first choice for a graphics processor, so that a modest PC does not start on the heaviest setting. */

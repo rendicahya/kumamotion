@@ -6,6 +6,7 @@ import { Body, SPECS, carVsCar } from '../src/sim/carphys'
 import type { ModelInfo } from '../src/gfx/fleet'
 import { Weather } from '../src/sim/weather'
 import type { World } from '../src/world/data'
+import { Leaps, border } from '../src/core/mouse'
 const flat = { groundAt: () => 0, heightAt: () => 0, carriage: () => 3, road: () => 3, half: 1e6 } as unknown as World, info = { w: 1.7, h: 1.45, L: 4.2, wheels: [], wheelBase: 2.5, a: 1.25, b: 1.25 } as unknown as ModelInfo
 const drive = (b: Body, s: number, throttle: number, steer: number, hand = false) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle, steer, hand }, flat) }
 describe('math', () => {
@@ -42,4 +43,10 @@ describe('weather', () => {
   it('lets snow settle while it falls and melt afterwards', () => { const w = new Weather(() => .3); w.turn('snow', 400); run(w, 300); expect(w.snow).toBeGreaterThan(.9); expect(w.cover).toBeGreaterThan(.9); expect(w.rain).toBeLessThan(.01); w.turn('clear', 1e9); run(w, 330); expect(w.cover).toBe(0) })
   it('keeps the snow for a while under a clear sky, but not under rain', () => { const w = new Weather(); w.pick('white'); run(w, 200); expect(w.cover).toBeGreaterThan(.8); w.turn('rain', 1e9); run(w, 120); expect(w.cover).toBe(0) })
   it('snows by itself only in the cold', () => { for (const cold of [false, true]) { const seen = new Set<string>(), w = new Weather(rng(3)); for (let i = 0; i < 400; i++) { w.t = 0; w.step(.01, cold); seen.add(w.kind) } expect(seen.has('snow')).toBe(cold); expect(seen.has('rain')).toBe(true) } })
+})
+
+describe('mouse over a remote desktop', () => {
+  it('ignores leaps and notices when they keep coming', () => { const l = new Leaps(); expect(l.test(90, -40, 1600, 900, 0)).toBe(false); expect(l.test(700, 0, 1600, 900, 10)).toBe(true); expect(l.often).toBe(false); l.test(-690, 5, 1600, 900, 30); l.test(702, 0, 1600, 900, 60); expect(l.often).toBe(true) })
+  it('does not add up single hiccups', () => { const l = new Leaps(); for (const t of [0, 4000, 8000, 12000]) l.test(700, 0, 1600, 900, t); expect(l.often).toBe(false) })
+  it('keeps turning only at the border', () => { expect(border(800, 1600)).toBe(0); expect(border(0, 1600)).toBe(-1); expect(border(1600, 1600)).toBe(1); expect(border(1552, 1600)).toBeCloseTo(.5) })
 })

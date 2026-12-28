@@ -13,7 +13,7 @@ export function seasonLamps(r: THREE.WebGLRenderer, now: string): void { for (co
 export function startLightMap(w: World, roof: Float32Array, RN: number): (lamps: LampSpot[], extra: Record<string, LampSpot[]>) => Promise<void> {
   const { x0: X0, z0: Z0, x1: X1, z1: Z1, nx, nz, s } = w.j, k = new Worker(new URL('./lightmap.worker.ts', import.meta.url), { type: 'module' })
   const out = new Promise<{ lamp: Uint16Array<ArrayBuffer>; M: number; MZ: number; hgt: Uint16Array<ArrayBuffer>; HN: number; HZ: number; patches: LampPatch[] }>((ok, no) => { k.onmessage = e => ok(e.data); k.onerror = e => no(new Error(e.message || 'light map')) })
-  k.postMessage({ h: w.h, nx, nz, s, box: [X0, Z0, X1, Z1], roof, RN })
+  const h = w.topped(); k.postMessage({ h, nx, nz, s, box: [X0, Z0, X1, Z1], roof, RN }, [h.buffer])
   return async (lamps, extra) => {
     k.postMessage({ lamps, extra }); const o = await out; k.terminate(); patches = o.patches
     const t = new THREE.DataTexture(o.lamp, o.M, o.MZ, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: Uint16Array | null }).data = null }; U.uLamp.value = t; U.uMap.value.set(X0, Z0, 1 / (X1 - X0), 1 / (Z1 - Z0))

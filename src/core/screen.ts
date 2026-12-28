@@ -8,8 +8,9 @@ export const view = { w: dom ? innerWidth : 1, h: dom ? innerHeight : 1, turned:
 export const toView = (e: { clientX: number; clientY: number }): [number, number] => view.turned ? [e.clientY, view.h - e.clientX] : [e.clientX, e.clientY]
 const app = dom ? document.getElementById('app')! : null!, root = dom ? document.documentElement : null!, list: (() => void)[] = []
 export const onView = (f: () => void) => { list.push(f) }
+let set = false
 function measure() {
-  const W = innerWidth, H = innerHeight, t = touch.on && H > W, w = t ? H : W, h = t ? W : H; if (view.w === w && view.h === h && view.turned === t && app.style.width) return
+  const W = innerWidth, H = innerHeight, t = touch.on && H > W, w = t ? H : W, h = t ? W : H; if (view.w === w && view.h === h && view.turned === t && set) return; set = true
   view.w = w; view.h = h; view.turned = t; app.style.width = w + 'px'; app.style.height = h + 'px'; app.style.transform = t ? `translateX(${W}px) rotate(90deg)` : ''; root.classList.toggle('turned', t); root.classList.toggle('touch', touch.on)
   root.style.setProperty('--vw', w / 100 + 'px'); root.style.setProperty('--vh', h / 100 + 'px'); root.style.setProperty('--u', Math.max(.8, Math.min(1.45, h / 390, w / 760)) + 'px'); for (const f of list) f()
 }
