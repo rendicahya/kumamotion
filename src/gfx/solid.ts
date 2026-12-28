@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { GroundTextures } from '../world/terrain'
 import { LEAF, LEAF_PARS } from './leaves'
 import { stdMat } from './shared'
-export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20, room: 21 } as const
+export const L = { plain: 0, asphalt: 1, pave: 2, granite: 3, grass: 4, gravel: 5, concrete: 6, stone: 7, dry: 8, tile: 9, plaster: 10, wood: 11, wall: 12, metal: 13, ortho: 14, glow: 15, paint: 16, glass: 17, brick: 18, block: 19, hedge: 20, room: 21, /** pale concrete and speckled granite that come out as bright as the colour asked for */ cast: 22, salt: 23 } as const
 export type RGB = [number, number, number]
 type P3 = readonly [number, number, number]
 export class Geo {
@@ -68,8 +68,8 @@ function make(g: GroundTextures, extra: THREE.MeshStandardMaterialParameters = {
     vPars: 'attribute float aL; varying float vL; varying vec2 vU;', vBegin: 'vL=aL; vU=uv;',
     fPars: LEAF_PARS + 'varying float vL; varying vec2 vU; uniform sampler2DArray mA,mN; uniform sampler2D tO; vec3 sN; float sR,sM,sG;\n#ifdef LITE\n#define REL(p) vec4(.5,.5,.85,0.)\n#else\n#define REL(p) texture(mN,p)\n#endif\n',
     color: /* glsl */`
-int L=int(vL+.5); vec3 vc=pow(diffuseColor.rgb,vec3(2.2)); sN=vec3(0.,0.,1.); sR=.7; sM=0.; sG=0.; vec3 col=vc; float cdS=distance(vWP,cameraPosition);
-if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=REL(vec3(uv,ly)); float mean=L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
+int L=int(vL+.5); vec3 vc=pow(diffuseColor.rgb,vec3(2.2)); sN=vec3(0.,0.,1.); sR=.7; sM=0.; sG=0.; bool bL=L>21; if(bL) L=L==22?6:3; vec3 col=vc; float cdS=distance(vWP,cameraPosition);
+if((L>=1&&L<=12)||L==14){ float ly=L==14?5.:float(L-1); float sc=L==9?.62:L==7?.3:L==11?.5:.36; vec2 uv=vU*sc; uv.y=-uv.y; vec3 t=texture(mA,vec3(uv,ly)).rgb; vec4 q=REL(vec3(uv,ly)); float mean=bL?(L==6?.086:.071):L==9?.13:L==7?.16:L==11?.07:L==10?.62:L==6||L==14?.3:L==12?.3:.25;
  col=vc*clamp(t/mean,.25,2.2); sN=vec3(q.xy*2.-1.,1.); sN.y=-sN.y; sR=q.z; if(L==14){ vec3 o=texture2D(tO,(vWP.xz-uMap.xy)*uMap.zw).rgb; o=mix(vec3(.21,.21,.205),o,smoothstep(.03,.17,dot(o,vec3(.3,.6,.1)))); col=o*1.25*clamp(t/mean,.5,1.5); sR=.9; } }
 if(L==13){ sR=.38; sM=.75; } if(L==15){ sG=1.; } if(L==16){ sR=.32; } if(L==17){ sR=.06; sM=.4; } if(L==21){ sR=.06; sM=.4; sG=.42*uNight; col=vec3(.03,.034,.036); } // 21: a window that is lit after dark
 if(L==18){ // English bond: a course of stretchers, a course of headers

@@ -58,7 +58,7 @@ export class World {
   /** Turns nobody makes, from one street into another: across a median or against a slip road. */ readonly noTurn: [number, number][] = []
   /** Pavements laid by hand along a mapped street, in place of the ones derived from its width; `ride`: a cycle path; `node`: where its ends connect, if not at those of the street. */ readonly foot = new Map<number, { p: number[]; half: number; w: number; ride?: true; node?: [number, number] }[]>()
   /** Bridges built by hand: the box they lie in and the height of the road, null beside it. */ readonly spans: { box: Box; y: (x: number, z: number) => number | null }[] = []
-  /** Moving stairs: outline, height, metres per second along x and z. */ readonly belts: { l: number[]; y: (x: number, z: number) => number; vx: number; vz: number }[] = []
+  /** Moving stairs: outline, height, metres per second along x and z. */ readonly belts: { l: number[]; y: (x: number, z: number) => number; vx: number; vz: number; /** a playground slide: down it goes, sitting, faster and faster */ slide?: true }[] = []
   addDeck(l: number[], y: number | ((x: number, z: number) => number)) {
     const b: Deck['box'] = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < l.length; i += 2) { b[0] = Math.min(b[0], l[i]); b[1] = Math.min(b[1], l[i + 1]); b[2] = Math.max(b[2], l[i]); b[3] = Math.max(b[3], l[i + 1]) }
     const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
