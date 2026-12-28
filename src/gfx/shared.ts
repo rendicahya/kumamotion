@@ -16,7 +16,8 @@ export const U = {
 interface Room { a: number[]; b: number[]; c: number[]; f: number; r: number }
 const known: (Room | undefined)[] = []; let shown = ''
 /** Lights room i of all the rooms in the city: its middle, the direction of its first axis, half sizes, floor and ceiling. The front is where the second axis (dir turned left, seen from above) ends. */
-export function lightRoom(i: number, c: readonly [number, number], dir: readonly [number, number], hu: number, hv: number, y0: number, y1: number, day: number, night: number, o: { sky?: number; warm?: number; fade?: number } = {}) { known[i] = { a: [c[0], c[1], dir[0], dir[1]], b: [hu, hv, y0, y1], c: [day, night, o.sky ?? 1, o.warm ?? 0], f: o.fade ?? 0, r: Math.hypot(hu, hv) } }
+export function lightRoom(i: number, c: readonly [number, number], dir: readonly [number, number], hu: number, hv: number, y0: number, y1: number, day: number, night: number, o: { sky?: number; warm?: number; fade?: number } = {}) { shown = '-'; known[i] = { a: [c[0], c[1], dir[0], dir[1]], b: [hu, hv, y0, y1], c: [day, night, o.sky ?? 1, o.warm ?? 0], f: o.fade ?? 0, r: Math.hypot(hu, hv) } }
+export function darkRoom(i: number) { if (known[i]) { known[i] = undefined; shown = '-' } }
 /** Hands the rooms nearest to the camera to the shaders, which know only a few at a time. */
 export function nearRooms(x: number, z: number) {
   const l = known.map((q, i) => ({ q: q!, i, d: q ? Math.hypot(q.a[0] - x, q.a[1] - z) - q.r : 1e9 })).filter(o => o.d < 900).sort((a, b) => a.d - b.d).slice(0, ROOMS).sort((a, b) => a.i - b.i), key = l.map(o => o.i).join(); if (key === shown) return; shown = key; const g = U.uRoomG.value.set(1e9, 1e9, -1e9, -1e9)

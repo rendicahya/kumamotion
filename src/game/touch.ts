@@ -6,7 +6,7 @@ import { toView, view } from '../core/screen'
 import type { Settings } from '../core/settings'
 import type { Hud } from './hud'
 import { icon, type Icon } from './icons'
-export interface Doing { mode: 'foot' | 'car' | 'bike' | 'tram' | 'other'; story: boolean; sit: boolean; tour: boolean; /** a vehicle within reach */ near: 'car' | 'bike' | null; taxi: boolean; cop: boolean; radio: boolean }
+export interface Doing { mode: 'foot' | 'car' | 'bike' | 'tram' | 'other'; story: boolean; sit: boolean; tour: boolean; /** a vehicle within reach */ near: 'car' | 'bike' | null; taxi: boolean; cop: boolean; radio: boolean; /** in a bus, where one rings the bell to get off */ bus: boolean }
 type When = (d: Doing) => boolean
 interface Key { id: string; pic: Icon; act?: Act; /** stays pressed while the finger rests on it */ hold?: boolean; name: [string, string]; when: When; el?: HTMLButtonElement }
 const foot: When = d => d.mode === 'foot' && !d.sit && !d.tour, fight: When = d => foot(d) && d.story, wheel: When = d => d.mode === 'car', ride: When = d => d.mode === 'car' || d.mode === 'bike', any: When = () => true
@@ -14,7 +14,7 @@ const KEYS: Key[] = [
   { id: 'pause', pic: 'pause', act: 'pause', name: ['Menu', 'Menu'], when: any }, { id: 'map', pic: 'map', act: 'map', name: ['Peta kota', 'City map'], when: any }, { id: 'cam', pic: 'cam', act: 'cam', name: ['Sudut pandang', 'View'], when: any },
   { id: 'mini', pic: 'mini', act: 'mini', name: ['Peta kecil', 'Small map'], when: d => !d.story },
   { id: 'jump', pic: 'jump', act: 'jump', name: ['Lompat', 'Jump'], when: foot }, { id: 'punch', pic: 'punch', act: 'punch', name: ['Pukul', 'Punch'], when: fight }, { id: 'kick', pic: 'kick', act: 'kick', name: ['Tendang', 'Kick'], when: fight },
-  { id: 'enter', pic: 'enter', act: 'enter', name: ['Naik', 'Get in'], when: d => foot(d) && d.near === 'car' }, { id: 'mount', pic: 'ride', act: 'enter', name: ['Naik sepeda', 'Get on the bicycle'], when: d => foot(d) && d.near === 'bike' }, { id: 'exit', pic: 'exit', act: 'enter', name: ['Turun', 'Get out'], when: ride },
+  { id: 'enter', pic: 'enter', act: 'enter', name: ['Naik', 'Get in'], when: d => foot(d) && d.near === 'car' }, { id: 'mount', pic: 'ride', act: 'enter', name: ['Naik sepeda', 'Get on the bicycle'], when: d => foot(d) && d.near === 'bike' }, { id: 'exit', pic: 'exit', act: 'enter', name: ['Turun', 'Get out'], when: ride }, { id: 'bell', pic: 'bell', act: 'enter', name: ['Bel dan turun', 'Bell and getting off'], when: d => d.bus },
   { id: 'gas', pic: 'gas', hold: true, name: ['Gas', 'Accelerate'], when: wheel }, { id: 'brake', pic: 'brake', hold: true, name: ['Rem, mundur', 'Brake, reverse'], when: wheel }, { id: 'hand', pic: 'hand', act: 'hand', hold: true, name: ['Rem tangan', 'Handbrake'], when: wheel },
   { id: 'horn', pic: 'horn', act: 'horn', hold: true, name: ['Klakson', 'Horn'], when: ride }, { id: 'radio', pic: 'radio', act: 'radio', name: ['Ganti radio', 'Change station'], when: d => wheel(d) && d.radio }, { id: 'job', pic: 'job', act: 'job', name: ['Kerja taksi', 'Taxi work'], when: d => wheel(d) && d.taxi && d.story }, { id: 'siren', pic: 'siren', act: 'siren', name: ['Sirene', 'Siren'], when: d => wheel(d) && d.cop },
   { id: 'auto', pic: 'auto', name: ['Jalan terus', 'Keep walking'], when: d => foot(d) || d.mode === 'bike' },
@@ -52,6 +52,6 @@ export class Touch {
     const T = this.inp.touch, S = this.stick, R = this.r; let x = 0, y = 0, run = false; if (S) { const l = Math.hypot(S.dx, S.dy) / R, k = l < .14 ? 0 : Math.min(1, (l - .14) / .8) / l; x = S.dx / R * k; y = -S.dy / R * k; run = l > 1.4 && y > .5 }
     this.base.classList.toggle('in', !!S); this.base.classList.toggle('run', run); if (S) { const m = Math.min(1, R * 1.05 / (Math.hypot(S.dx, S.dy) || 1)); this.base.style.left = S.x + 'px'; this.base.style.top = S.y + 'px'; this.knob.style.transform = `translate(${S.dx * m}px,${S.dy * m}px)` } else if (this.base.style.left) { this.base.style.left = this.base.style.top = this.knob.style.transform = '' }
     if (this.auto) y = 1; KEYS.find(k => k.id === 'auto')!.el!.classList.toggle('lit', this.auto)
-    T.y = d.mode === 'car' ? 0 : y; T.x = d.mode === 'foot' ? x : Math.sign(x) * Math.abs(x) ** 1.35; T.gas = d.mode === 'car' ? (this.down.has('gas') ? 1 : 0) - (this.down.has('brake') ? 1 : 0) : y; if (run) T.held.add('sprint'); else T.held.delete('sprint')
+    T.y = d.mode === 'car' ? 0 : y; T.x = d.mode === 'foot' || d.bus ? x : Math.sign(x) * Math.abs(x) ** 1.35; T.gas = d.mode === 'car' ? (this.down.has('gas') ? 1 : 0) - (this.down.has('brake') ? 1 : 0) : y; if (run) T.held.add('sprint'); else T.held.delete('sprint')
   }
 }

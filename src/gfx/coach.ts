@@ -20,7 +20,7 @@ function shell(v: VB, o: Shell) {
   for (const z of zs) P.push({ x: hw, z, nx: 1, nz: 0, s: 'S', a: z, sx: 1 }); for (let k = 1; k < N; k++) { const t = k / N * Math.PI / 2; P.push({ x: hw - r + Math.cos(t) * r, z: hl - r + Math.sin(t) * r, nx: Math.cos(t), nz: Math.sin(t), s: 'C', a: 1, sx: 1 }) } for (const x of [...xs].reverse()) P.push({ x, z: hl + bow(x) - bow(hw - r), nx: x / hw * o.front * 1.5, nz: 1, s: 'F', a: x, sx: 0 }); for (let k = 1; k < N; k++) { const t = k / N * Math.PI / 2; P.push({ x: -hw + r - Math.sin(t) * r, z: hl - r + Math.cos(t) * r, nx: -Math.sin(t), nz: Math.cos(t), s: 'C', a: 1, sx: -1 }) } for (const z of [...zs].reverse()) P.push({ x: -hw, z, nx: -1, nz: 0, s: 'S', a: z, sx: -1 }); for (let k = 1; k < N; k++) { const t = k / N * Math.PI / 2; P.push({ x: -hw + r - Math.cos(t) * r, z: -hl + r - Math.sin(t) * r, nx: -Math.cos(t), nz: -Math.sin(t), s: 'C', a: -1, sx: -1 }) } for (const x of xs) P.push({ x, z: -hl, nx: 0, nz: -1, s: 'B', a: x, sx: 0 }); for (let k = 1; k < N; k++) { const t = k / N * Math.PI / 2; P.push({ x: hw - r + Math.sin(t) * r, z: -hl + r - Math.cos(t) * r, nx: Math.sin(t), nz: -Math.cos(t), s: 'C', a: -1, sx: 1 }) }
   const n = P.length, at = (i: number, l: number) => { const p = P[i % n], [y, ins] = o.prof[l]; return [p.x - p.nx * ins, y, p.z - p.nz * ins * (p.s === 'S' ? 0 : 1)] }, nn = (i: number, l: number) => { const p = P[i % n], a = o.prof[Math.max(0, l - 1)], b = o.prof[Math.min(o.prof.length - 1, l + 1)], dy = b[0] - a[0], di = b[1] - a[1], k = Math.hypot(dy, di) || 1, y = di / k, h = dy / k, q = Math.hypot(p.nx, p.nz); return [p.nx / q * h, y, p.nz / q * h] }
   for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n], sd = a.s === b.s ? a.s : 'C', m = (a.a + b.a) / 2; for (let l = 0; l < o.prof.length - 1; l++) { const c = o.cell(sd, sd === 'C' ? (a.s === 'C' ? a.a : b.s === 'C' ? b.a : a.z > 0 ? 1 : -1) : m, a.sx || b.sx, l); if (!c) continue; v.quad([at(i + 1, l), at(i, l), at(i, l + 1), at(i + 1, l + 1)], [nn(i + 1, l), nn(i, l), nn(i, l + 1), nn(i + 1, l + 1)], c.c, c.r) } }
-  const T = o.prof.length - 1, cx = [0, o.prof[T][0], 0]; for (let i = 0; i < n; i++) v.quad([cx, at(i + 1, T), at(i, T), cx].slice(0, 4), [0, 1, 0], o.cell('S', 99, 0, T)!.c, 0)
+  const T = o.prof.length - 1, cx = [0, o.prof[T][0], 0]; const lid = o.cell('S', 99, 0, T); if (lid) for (let i = 0; i < n; i++) v.quad([cx, at(i + 1, T), at(i, T), cx].slice(0, 4), [0, 1, 0], lid.c, 0)
 }
 const BLK: C3 = [.05, .05, .055]
 const win = (from: number, to: number, n: number, gap: number): [number, number][] => Array.from({ length: n }, (_, i) => { const w = (to - from) / n; return [from + i * w + gap / 2, from + (i + 1) * w - gap / 2] as [number, number] })
@@ -34,15 +34,44 @@ export function busBody(sg: { front: number[]; side: number[]; rear: number[] })
     return l === 2 ? stripe : l === 0 ? { c: [.25, .26, .27], r: 0 } : l === 3 && s !== 'F' ? stripe : body } })
   const z = L / 2 + .09; v.signZ(z + .03, 2.76, 1.72, .3, 1, sg.front); v.signZ(-L / 2 - .012, 2.72, 1.5, .28, -1, sg.rear); v.signX(W / 2 + .012, 2.55, 2.9, 1.3, .24, 1, sg.side)
   for (const s of [1, -1]) { v.box(s * .92, .8, z - .03, .2, .1, .05, [.95, .95, .95], ROLE.light); v.box(s * 1.05, 1.0, -L / 2, .1, .3, .03, [.8, .1, .08], ROLE.light); v.box(s * 1.42, 2.35, L / 2 + .12, .1, .2, .07, BLK); v.box(s * 1.3, 2.62, L / 2 + .06, .12, .025, .025, BLK) }
-  // wheel arches: the panel above each wheel, and the dark well behind it
+  arches(v, W, arch, AR, () => [[.32, .62, [.25, .26, .27], 0], [.62, .98, white, 1], [.98, 1.24, [.05, .28, .58], 2]])
+  v.box(0, 3.2, -1.2, .85, .14, 1.35, [.86, .86, .85]); v.box(0, .55, z - .02, .28, .07, .03, [.95, .95, .93]); v.box(0, .5, -L / 2, 1.1, .12, .05, [.2, .2, .21]); return m
+}
+/** Wheel arches: the panel above each wheel, and the dark well behind it. */
+function arches(v: VB, W: number, arch: number[], AR: number, rows: (wz: number) => [number, number, C3, number][]) {
   const face = (q: number[][], n: number[], c: C3, role: number) => { const [a, b, e, d] = q, x = [e[0] - a[0], e[1] - a[1], e[2] - a[2]], y = [d[0] - b[0], d[1] - b[1], d[2] - b[2]], k = n[0] * (x[1] * y[2] - x[2] * y[1]) + n[1] * (x[2] * y[0] - x[0] * y[2]) + n[2] * (x[0] * y[1] - x[1] * y[0]); v.quad(k >= 0 ? q : [a, d, e, b], n, c, role) }
-  const bands: [number, number, C3, number][] = [[.32, .62, [.25, .26, .27], 0], [.62, .98, white, 1], [.98, 1.24, [.05, .28, .58], 2]], M = 28
+  const M = 28
   for (const s of [1, -1]) for (const wz of arch) {
-    const X = s * W / 2, I = X - s * .36, yb = (o: number) => Math.abs(o) < AR ? Math.max(.32, .49 + Math.sqrt(AR * AR - o * o)) : .32
+    const bands = rows(wz), X = s * W / 2, I = X - s * .36, yb = (o: number) => Math.abs(o) < AR ? Math.max(.32, .49 + Math.sqrt(AR * AR - o * o)) : .32
     for (let k = 0; k < M; k++) { const o0 = -.62 + 1.24 * k / M, o1 = -.62 + 1.24 * (k + 1) / M; for (const [y0, y1, c, role] of bands) { const a = Math.max(y0, Math.min(y1, yb(o0))), b = Math.max(y0, Math.min(y1, yb(o1))); if (a < y1 || b < y1) face([[X, a, wz + o0], [X, b, wz + o1], [X, y1, wz + o1], [X, y1, wz + o0]], [s, 0, 0], c, role) }
       const m = (o0 + o1) / 2, Y0 = yb(o0), Y1 = yb(o1); face([[X, Y0, wz + o0], [X, Y1, wz + o1], [I, Y1, wz + o1], [I, Y0, wz + o0]], [0, -.8, -Math.sign(m) * .6], BLK, 0); face([[I, .25, wz + o0], [I, .25, wz + o1], [I, Y1, wz + o1], [I, Y0, wz + o0]], [s, 0, 0], [.03, .03, .03], 0) }
   }
-  v.box(0, 3.2, -1.2, .85, .14, 1.35, [.86, .86, .85]); v.box(0, .55, z - .02, .28, .07, .03, [.95, .95, .93]); v.box(0, .5, -L / 2, 1.1, .12, .05, [.2, .2, .21]); return m
+}
+/** Where the openings of the low-floor bus are, along its length: doors on the kerb side, windows, and the one beside the driver. */
+export const KUMA = { L: 10.5, W: 2.48, doors: [[3.72, 4.72], [-.55, .75]] as [number, number][], win: win(-4.9, 3.55, 6, .1), cab: [3.74, 4.78] as [number, number] }
+/** A low-floor bus of the Kumamoto Electric Railway: white with a navy roof and navy stripes. 'far' is closed all round; 'near' has real openings, for the bus one can look into; 'glass' is what fills them. */
+export function kumaBody(part: 'far' | 'near' | 'glass'): RawMesh {
+  const m = raw(), v = new VB(m), { L, W, doors, win: w, cab } = KUMA, white: C3 = [.95, .95, .94], navy: C3 = [.11, .14, .34], red: C3 = [.8, .1, .12], grey: C3 = [.25, .26, .27], arch = [3.05, -2.55], AR = .6, pane: Cell = { c: BLK, r: 3 }, open = part !== 'far'
+  const Y: [number, number][] = [[.32, .03], [.5, .01], [.62, 0], [.655, 0], [.73, 0], [.775, 0], [.86, 0], [.93, 0], [1.02, 0], [1.15, 0], [1.24, 0], [1.38, 0], [2.42, .02], [2.62, .04], [2.88, .09], [3.0, .2], [3.06, .42], [3.08, .8]], line = (l: number) => l === 2 || l === 4 || l === 6 || l === 8
+  const body = (s: 'S' | 'F' | 'B' | 'C', a: number, sx: number, l: number): Cell | null => {
+    const P: Cell = { c: white, r: 1 }, N: Cell = { c: navy, r: 2 }, R: Cell = { c: red, r: 2 }, K: Cell = { c: BLK, r: 0 }, hole = open ? null : { c: BLK, r: 7 }
+    if (l >= 14) return N; if (l === 0 && s !== 'S') return { c: grey, r: 0 }
+    if (s === 'F') { if (l >= 10 && l <= 12) return open ? null : pane; if (l === 13) return K; return a > .55 && (l === 6 || l === 8) ? l === 6 ? R : N : P }
+    if (s === 'C' && a > 0) { if (l === 11 || l === 12) return open ? null : pane; if (l === 13) return N; return sx > 0 && (l === 6 || l === 8) ? l === 6 ? R : N : P }
+    if (s === 'B') return l === 11 ? open ? null : pane : l === 12 || l === 13 ? N : line(l) ? N : P
+    if (s === 'C') return l === 11 ? K : l === 12 || l === 13 ? R : line(l) ? N : P
+    if (l < 10 && arch.some(q => Math.abs(a - q) < .62)) return null
+    if (sx > 0 && has(doors, a) && l <= 12) return l ? hole : open ? null : { c: grey, r: 0 }
+    if (l === 0) return { c: grey, r: 0 }; if (l === 11) return has(w, a) || sx < 0 && has([cab], a) ? hole : K
+    if (l === 12 || l === 13) return a < -2 ? R : N; return line(l) && a < 2.3 ? N : P
+  }
+  shell(v, { L, W, r: .24, front: .1, zs: [...w.flat(), ...doors.flat(), ...cab, -2, 2.3, ...arch.flatMap(q => [q - .62, q + .62])], xs: [0, .55, .9], prof: Y, cell: (s, a, sx, l) => {
+    if (part !== 'glass') return body(s, a, sx, l); if (l < 10 || l > 12) return null
+    return s === 'F' || s === 'C' && a > 0 && l > 10 || s === 'B' && l === 11 || s === 'S' && l === 11 && !(sx > 0 && has(doors, a)) && (has(w, a) || sx < 0 && has([cab], a)) ? pane : null } })
+  if (part === 'glass') return m; const z = L / 2 + .09
+  for (const s of [1, -1]) { v.box(s * .92, .8, z - .03, .2, .1, .05, [.95, .95, .95], ROLE.light); v.box(s * .92, .62, z - .03, .12, .045, .05, [1, .95, .8], ROLE.light); v.box(s * 1.05, 1.0, -L / 2, .1, .3, .03, [.8, .1, .08], ROLE.light); v.box(s * 1.42, 2.3, L / 2 + .16, .1, .22, .06, white); v.box(s * 1.42, 2.3, L / 2 + .095, .085, .2, .01, [.5, .55, .6], ROLE.chrome); v.box(s * 1.3, 2.58, L / 2 + .08, .14, .025, .025, BLK); v.box(s * .45, 1.29, z + .02, .34, .012, .012, BLK) }
+  arches(v, W, arch, AR, wz => Y.slice(0, 10).map(([y], l) => [y, Y[l + 1][0], l === 0 ? grey : wz < 0 && line(l) ? navy : white, l === 0 ? 0 : wz < 0 && line(l) ? 2 : 1]))
+  v.box(0, 3.2, -1.4, .85, .14, 1.35, [.9, .9, .9]); v.box(0, 3.14, 2.6, .4, .07, .5, [.85, .85, .85]); v.box(0, .55, z - .02, .22, .1, .03, [.1, .42, .24]); v.box(0, .5, -L / 2, 1.1, .12, .05, [.2, .2, .21]); v.box(0, .85, -L / 2 - .01, .8, .2, .02, [.86, .86, .85]); return m
 }
 const panto = (v: VB, y: number, z: number) => { const c: C3 = [.25, .25, .26]; for (const s of [1, -1]) { v.box(s * .45, y + .05, z, .04, .05, .8, c); } const bar = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number) => { const d = [x1 - x0, y1 - y0, z1 - z0], l = Math.hypot(...d), e = d.map(q => q / l), a = (Math.abs(e[0]) > .99 ? [0, 1, 0] : [0, e[2], -e[1]]).map((q, _, A) => q / Math.hypot(...A)), b = [e[1] * a[2] - e[2] * a[1], e[2] * a[0] - e[0] * a[2], e[0] * a[1] - e[1] * a[0]], at = (o: number[], s: number, t: number) => o.map((q, i) => q + (a[i] * s + b[i] * t) * r), P = [x0, y0, z0], Q = [x1, y1, z1], R = [[1, 1], [-1, 1], [-1, -1], [1, -1]]; R.forEach(([s, t], i) => { const [s2, t2] = R[(i + 1) % 4], n = a.map((q, j) => (q * (s + s2) + b[j] * (t + t2)) / 2); v.quad([at(P, s, t), at(P, s2, t2), at(Q, s2, t2), at(Q, s, t)], n, c, 0) }) }; for (const s of [1, -1]) { bar(s * .42, y + .1, z - .6, s * .3, y + .95, z + .2, .028); bar(s * .3, y + .95, z + .2, s * .2, y + 1.78, z - .4, .02) } bar(-.3, y + .95, z + .2, .3, y + .95, z + .2, .02); v.box(0, y + 1.78, z - .4, .8, .02, .1, c) }
 export function tramClassic(sg: { front: number[]; ad: number[]; no: number[] }): RawMesh { // cream over green, 1350-series silhouette

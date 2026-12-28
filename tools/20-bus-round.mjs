@@ -1,0 +1,10 @@
+// Third step: rounds the sharp corners of the bus line. OUT=<the same outDir as in 19-bus-kerb.mjs>
+import fs from 'fs'
+const J = JSON.parse(fs.readFileSync('src/data/busline.json', 'utf8')), W = a => Math.atan2(Math.sin(a), Math.cos(a))
+const O = JSON.parse(fs.readFileSync(process.env.OUT + '/busline.orig.json', 'utf8'))
+const curv = p => { const n = p.length / 2, r = []; for (let i = 1; i < n - 1; i++) { const a = Math.atan2(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]), b = Math.atan2(p[i * 2 + 2] - p[i * 2], p[i * 2 + 3] - p[i * 2 + 1]), l = (Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]) + Math.hypot(p[i * 2 + 2] - p[i * 2], p[i * 2 + 3] - p[i * 2 + 1])) / 2; r.push([Math.abs(W(b - a)) / l, i]) } return r }
+const show = (n, p) => console.log(n, curv(p).filter(c => c[0] > .125).map(c => `${(1 / c[0]).toFixed(1)}@${p[c[1] * 2].toFixed(0)},${p[c[1] * 2 + 1].toFixed(0)}`).join(' '))
+for (const k of ['out', 'back']) { show(k + ' orig', O[k].p); const p = J[k].p, n = p.length / 2, L0 = [0]; for (let i = 1; i < n; i++) L0.push(L0[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])); show(k + ' now ', p)
+  for (let it = 0; it < 40; it++) { const w = new Float32Array(n); for (const [c, i] of curv(p)) if (c > .115 && i > 2 && i < n - 3) for (let o = -2; o <= 2; o++) w[i + o] = Math.max(w[i + o], .5 - Math.abs(o) * .12); const q = p.slice(); for (let i = 1; i < n - 1; i++) if (w[i]) for (const h of [0, 1]) p[i * 2 + h] = q[i * 2 + h] * (1 - w[i]) + (q[i * 2 - 2 + h] + q[i * 2 + 2 + h]) / 2 * w[i] }
+  show(k + ' done', p); const A = [0]; for (let i = 1; i < n; i++) A.push(A[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1])); for (const s of J[k].stops) { let i = 0; while (i < n - 2 && L0[i + 1] < s.d) i++; const f = (s.d - L0[i]) / (L0[i + 1] - L0[i]); s.d = +(A[i] + (A[i + 1] - A[i]) * f).toFixed(1) } J[k].p = p.map(v => +v.toFixed(2)); console.log(A.at(-1).toFixed(0), J[k].stops.at(-1).d) }
+fs.writeFileSync('src/data/busline.json', JSON.stringify(J))

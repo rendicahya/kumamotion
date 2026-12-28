@@ -31,7 +31,8 @@ export class Menu {
     H(t('Cuaca', 'Weather')); const b = row(), k = this.cb.sky(); for (const [v, i, e] of [['clear', 'Cerah', 'Clear'], ['cloudy', 'Berawan', 'Cloudy'], ['rain', 'Hujan', 'Rain'], ['snow', 'Salju', 'Snow'], ['white', 'Cerah bersalju', 'Clear after snow']] as [Sky, string, string][]) chip(b, t(i, e), k === v, () => { this.cb.sky(v); this.places() })
     H(t('Tur jalan kaki, berjalan sendiri sambil kamu melihat sekeliling', 'Guided walks that go by themselves while you look around')); const c = row('cards'); for (const q of TOURS) chip(c, `<b>${t(...q.name)}</b>${t(...q.about)}`, false, () => this.cb.stroll({ tour: q.id }))
     H(t('Di luar kota: langsung ke lokasinya', 'Outside the city: straight to the spot')); const f = row('cards'); for (const q of PLACES) if (q.at[0] > AFAR) chip(f, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
-    H(t('Mulai berjalan dari', 'Start walking from')); const d = row('cards'); for (const q of PLACES) if (q.at[0] < AFAR) chip(d, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
+    H(t('Naik kendaraan umum', 'Public transport')); const u = row('cards'); for (const q of PLACES) if (q.id === 'buse') chip(u, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
+    H(t('Mulai berjalan dari', 'Start walking from')); const d = row('cards'); for (const q of PLACES) if (q.at[0] < AFAR && q.id !== 'buse') chip(d, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
   }
   private controls() {
     const R = (k: string, d: string) => `<tr><td>${k}</td><td>${d}</td></tr>`, K = (...a: string[]) => a.map(key).join('')
