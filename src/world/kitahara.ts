@@ -1,12 +1,11 @@
 // Kitahara Park (北原公園, also Toroku 5-chōme Park) below the southern ramp of Ryūjin Bridge: moved here in August 2018 when the levee was raised. A sandy ground at the foot of two grass banks, a wide slide of pale stone down the levee with steps beside it, swings, bars, a sand pit and a passage under the road.
 // Places from the GSI aerial photo; how things look from photos of February 2021 (sarukuma.info). Guesses: the exact spots of swings, bars, sand pit, lamps and boards.
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
 import { clamp, hash, pointInPoly, rng, smooth } from '../core/mathx'
-import SHEET from '../data/parks.json'
 import { ranged } from '../gfx/range'
 import { Geo, L, meshOf, type RGB } from '../gfx/solid'
-import { SignGeo, signMaterial, type CityMaterials, type Rect } from './buildings'
+import { Boards, PLATES as PL } from './boards'
+import { SignGeo, type CityMaterials } from './buildings'
 import type { Collider } from './collide'
 import type { World } from './data'
 import type { P2, P3 } from './face'
@@ -30,7 +29,7 @@ export function prepareKitahara(w: World): void {
 /** The flight up to the road. */
 const stair = () => { const e0 = roadEdge(STAIR) + .1, top = roadY(STAIR, e0 - .4), [x, z] = ROAD.at(STAIR, 12.4), bot = floorY(x, z) + .03, n = Math.ceil((top - bot) / .16); return { e0, top, bot, n } }
 export function buildKitahara(w: World, col: Collider, mats: CityMaterials, decal: THREE.Material): { group: THREE.Group; lamps: LampSpot[] } {
-  const group = new THREE.Group(), lamps: LampSpot[] = [], g = new Geo(), d = new Geo(), dummy = new SignGeo(), sg = new SignGeo(SHEET.w, SHEET.h), net = new Netting(), R = rng(1986), PL = SHEET.name as unknown as Record<string, Rect>, H = (x: number, z: number) => w.heightAt(x, z), { patch, lamp } = parkKit(w, col, g, d, dummy, lamps); group.name = 'kitahara'
+  const group = new THREE.Group(), lamps: LampSpot[] = [], g = new Geo(), d = new Geo(), dummy = new SignGeo(), boards = new Boards(), sg = boards.sg, net = new Netting(), R = rng(1986), H = (x: number, z: number) => w.heightAt(x, z), { patch, lamp } = parkKit(w, col, g, d, dummy, lamps); group.name = 'kitahara'
   const post = (x: number, z: number, r: number, h: number, y = H(x, z)) => { col.addPost({ x, z, r, y0: y - 1, y1: y + h }) }, box = (p: P2, y: number, hx: number, h: number, hz: number, r: number, c: RGB, l: number, bottom = false) => g.box(p[0], y, p[1], hx, h, hz, r, c, l, { bottom })
   /** Frame of its own: a to the right of whoever looks at the front, b towards them; r turns the front to (sin r, cos r). */
   const frame = (x: number, z: number, r: number) => { const c = Math.cos(r), s = Math.sin(r); return (a: number, y: number, b: number): P3 => [x + a * c + b * s, y, z - a * s + b * c] }
@@ -103,6 +102,6 @@ export function buildKitahara(w: World, col: Collider, mats: CityMaterials, deca
   { const n = 13, P = (i: number): P3 => { const p = LANE.at(7 + i * 2.2, -4.75); return [p[0], H(p[0], p[1]), p[1]] }; for (let i = 0; i <= n; i++) { const a = P(i); g.cyl(a[0], a[1] - .1, a[2], .03, .03, 1.2, 6, BLACK, L.paint); if (i === n) break; const b = P(i + 1); net.panel([a[0], a[1] + .06, a[2]], [b[0], b[1] + .06, b[2]], [b[0], b[1] + 1.06, b[2]], [a[0], a[1] + 1.06, a[2]], 2.2, 1, .36); for (const h of [.06, 1.06]) g.rod([a[0], a[1] + h, a[2]], [b[0], b[1] + h, b[2]], .016, BLACK, L.paint, 4); col.addSeg({ ax: a[0], az: a[2], bx: b[0], bz: b[2], y0: a[1] - 1, y1: a[1] + 1.1 }) } }
   { const p = LANE.at(60.2, -5.6); g.cyl(p[0], H(...p) - .1, p[1], .055, .055, .95, 10, [.9, .62, .1], L.paint); post(p[0], p[1], .08, .8); const [x, z] = at(104.4, 1.4); g.cyl(x, crest(104.4) - .1, z, .055, .055, .95, 10, [.9, .62, .1], L.paint); post(x, z, .08, .8, crest(104.4)) } // posts that keep cars out
   for (const o of [meshOf(g.build(), mats.solid)]) if (o) group.add(ranged(o, 420)); const m = meshOf(d.build(), decal, false); if (m) group.add(ranged(m, 520)); const n = net.build('mesh', 0x16161a, 260); if (n) group.add(n)
-  void loadTex('tex/parks.webp', { srgb: true, aniso: 16 }).then(t => { const o = meshOf(sg.build(), signMaterial(t), false); if (o) group.add(ranged(o, 240)) }).catch(() => { /* the park stands without its boards */ })
+  boards.into(group, 240)
   return { group, lamps }
 }
