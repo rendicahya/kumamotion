@@ -4,21 +4,22 @@ import { Path, clamp } from '../core/mathx'
 import type { VehVisual } from '../gfx/fleet'
 import type { World } from '../world/data'
 import type { Gate, Rail, RailOut } from '../world/rail'
+import { below } from '../world/zones'
 import { Tram, type City, type Mover } from './city'
 /** A two-car train that shuttles between the ends of its line. */
 export class Train extends Tram {
   dir: 1 | -1 = 1; protected i: number; private odo = 0; /** half a train, half a car, bogie from the middle of a car, top speed */ readonly half: number; private readonly car: number; private readonly bogie: number; private readonly top: number; protected halts: { s: number; hold: number; u: number; W: number; out?: boolean }[]
   /** where its doors open, while it stands at a platform */ exit: [number, number] | null = null
   /** about to run on to where the map ends */ leaves = false
-  constructor(public rail: Rail, line: number, start: number, readonly tint: [number, number, number], end?: 'open', model: 'rail' | 'jr' = 'rail') {
-    super(rail.path, model, 0, line); [this.half, this.car, this.bogie, this.top] = model === 'jr' ? [20.2, 10.05, 6.9, 19] : [16.3, 8.05, 5, 12.5]; this.halts = rail.stops.map((h, i, a) => ({ s: h.at ?? h.s, u: h.u, W: h.W, hold: i === 0 && !end || i === a.length - 1 ? 34 : 16 })); if (end) this.halts.unshift({ s: -40, u: 1, W: 2, hold: 45, out: true }); if (model === 'jr') { this.halts[0].hold = 26; this.halts = [{ s: 50, u: 1, W: 2, hold: 16, out: true }, ...this.halts, { s: rail.path.length - 40, u: 1, W: 2, hold: 16, out: true }] } this.i = start; this.d = this.halts[start].s; this.dwell = 4 + start * 9; this.dir = start === this.halts.length - 1 ? -1 : 1; this.stand(); this.place()
+  constructor(public rail: Rail, line: number, start: number, readonly tint: [number, number, number], end?: 'open' | 'on', model: 'rail' | 'jr' = 'rail') {
+    super(rail.path, model, 0, line); [this.half, this.car, this.bogie, this.top] = model === 'jr' ? [20.2, 10.05, 6.9, 19] : [16.3, 8.05, 5, 12.5]; this.halts = rail.stops.map((h, i, a) => ({ s: h.at ?? h.s, u: h.u, W: h.W, hold: i === 0 && end !== 'open' || i === a.length - 1 ? 34 : 16 })); if (end === 'open') this.halts.unshift({ s: -40, u: 1, W: 2, hold: 45, out: true }); if (end === 'on') this.halts.push({ s: rail.path.length + 40, u: 1, W: 2, hold: 45, out: true }); if (model === 'jr') { this.halts[0].hold = 26; this.halts = [{ s: 50, u: 1, W: 2, hold: 16, out: true }, ...this.halts, { s: rail.path.length - 40, u: 1, W: 2, hold: 16, out: true }] } this.i = start; this.d = this.halts[start].s; this.dwell = 4 + start * 9; this.dir = start === this.halts.length - 1 ? -1 : 1; this.stand(); this.place()
   }
   get next() { return this.halts[this.i] }
   protected stand() { const h = this.next, n = this.halts[this.i + (this.i === 0 ? 1 : this.i === this.halts.length - 1 ? -1 : this.dir)]; this.leaves = !!n?.out; if (h.out) { this.exit = null; return } const o = this.path.at(h.s + this.dir * 6), u = (1.5 + h.W * .5) * h.u; this.exit = [o[0] + o[3] * u, o[1] - o[2] * u] }
   override step(dt: number, city: City) {
     if (this.dwell > 0) { this.dwell -= dt; this.v = 0; if (this.dwell <= 0) { if (this.i === 0) this.dir = 1; else if (this.i === this.halts.length - 1) this.dir = -1; this.i += this.dir; this.exit = null; this.leaves = false } this.place(); return }
     let gap = Math.max(0, (this.next.s - this.d) * this.dir); const p = [0, 0, 0, 0]; let stop = false
-    if (this.d > 0 && this.d < this.path.length) for (let k = this.half + 1; k < this.half + 42 && !stop; k += 2) { const s = this.d + this.dir * k; if (s < 0 || s > this.path.length) break; this.path.at(s, p); for (const o of city.near(p[0], p[1], 1.1)) if (o.tram !== this && !o.gate) { gap = Math.min(gap, Math.max(0, k - this.half - 3)); stop = true; break } }
+    if (this.d > 0 && this.d < this.path.length) for (let k = this.half + 1; k < this.half + 42 && !stop; k += 2) { const s = this.d + this.dir * k; if (s < 0 || s > this.path.length) break; this.path.at(s, p); if (below(p[0], p[1])) continue; for (const o of city.near(p[0], p[1], 1.1)) if (o.tram !== this && !o.gate) { gap = Math.min(gap, Math.max(0, k - this.half - 3)); stop = true; break } }
     if (stop && this.v > 2 && this.ring <= 0) { city.hooks.sfx('trainhorn', p[0], this.parts[0].pos.y + 2, p[1], 1); this.ring = 4 } this.ring -= dt
     const vt = Math.min(this.top, Math.sqrt(2 * .85 * Math.max(0, gap - .05))); this.v = this.v < vt ? Math.min(vt, this.v + .75 * dt) : Math.max(vt, this.v - (stop ? 2.4 : 1.1) * dt); this.d += this.v * this.dir * dt; this.odo += this.v * dt
     if (!stop && gap < .12) { this.dwell = this.next.hold; this.v = 0; this.stand() }

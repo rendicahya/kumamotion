@@ -25,7 +25,7 @@ export function buildKerbside(w: World, col: Collider, mats: CityMaterials, stop
   J.edges.forEach((e, i) => { if (!/service|foot|ped|step|path/.test(e.h) || !w.sees(e.p, 30)) return; const p = w.paths[i]; for (let d = 0; d <= p.length; d += 2.5) { const q = p.at(d); mark(q[0], q[1], e.h === 'service' ? 3.2 : 2) } })
   const pole = (x: number, z: number, H: number, c: RGB = [.62, .63, .64], r = .033) => { const y = w.groundAt(x, z); at(x, z).cyl(x, y - .1, z, r, r, H + .1, 7, c, L.metal); col.addPost({ x, z, r: r + .03, y0: y - 1, y1: y + H }); return y }
   J.edges.forEach((e, ei) => {
-    if (!DRV.test(e.h) || e.cv || e.br || !w.sees(e.p, 30)) return; const p = w.paths[ei], name = w.str(e.n); if (p.length < 14 || name === '子飼商店街') return; const big = /trunk|primary|secondary/.test(e.h), h = hash(e.n * 7.3 + 1, big ? 3 : ei)
+    if (!DRV.test(e.h) || e.cv || e.br || !w.sees(e.p, 30)) return; const p = w.paths[ei], name = w.str(e.n); if (p.length < 14 || name === '子飼商店街' || name === '国道3号' && e.p[1] < -2600 /* rails of its own there */) return; const big = /trunk|primary|secondary/.test(e.h), h = hash(e.n * 7.3 + 1, big ? 3 : ei)
     // ---- barriers between pavement and carriageway
     if (e.sw >= 1.7) for (const side of [1, -1]) {
       const strip = e.sw >= 3 && (big ? h < .75 : h < .4), pipe = !strip && h < (big ? .95 : .72); if (!strip && !pipe) continue
