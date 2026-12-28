@@ -7,6 +7,7 @@ import { key } from './hud'
 import type { Kind as Sky } from '../sim/weather'
 import { icon, type Icon } from './icons'
 import { STAMPS, type Save } from './missions'
+import { AFAR } from '../world/data'
 import { PLACES, TOURS } from './places'
 export const LOGO = '<div class="logo"><span>熊本市</span><b>KUMA<i>MOTION</i></b></div>'
 export class Menu {
@@ -29,7 +30,8 @@ export class Menu {
     H(t('Musim', 'Season')); const sr = row(), sn = this.cb.season(); for (const k of Object.keys(SEASONS) as Season[]) chip(sr, t(...SEASONS[k].name), k === sn, () => { this.cb.season(k); this.places() })
     H(t('Cuaca', 'Weather')); const b = row(), k = this.cb.sky(); for (const [v, i, e] of [['clear', 'Cerah', 'Clear'], ['cloudy', 'Berawan', 'Cloudy'], ['rain', 'Hujan', 'Rain'], ['snow', 'Salju', 'Snow'], ['white', 'Cerah bersalju', 'Clear after snow']] as [Sky, string, string][]) chip(b, t(i, e), k === v, () => { this.cb.sky(v); this.places() })
     H(t('Tur jalan kaki, berjalan sendiri sambil kamu melihat sekeliling', 'Guided walks that go by themselves while you look around')); const c = row('cards'); for (const q of TOURS) chip(c, `<b>${t(...q.name)}</b>${t(...q.about)}`, false, () => this.cb.stroll({ tour: q.id }))
-    H(t('Mulai berjalan dari', 'Start walking from')); const d = row('cards'); for (const q of PLACES) chip(d, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
+    H(t('Di luar kota: langsung ke lokasinya', 'Outside the city: straight to the spot')); const f = row('cards'); for (const q of PLACES) if (q.at[0] > AFAR) chip(f, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
+    H(t('Mulai berjalan dari', 'Start walking from')); const d = row('cards'); for (const q of PLACES) if (q.at[0] < AFAR) chip(d, `<b>${q.name[0]}</b>${t(q.name[1], q.name[2])}`, false, () => this.cb.stroll({ place: q.id }))
   }
   private controls() {
     const R = (k: string, d: string) => `<tr><td>${k}</td><td>${d}</td></tr>`, K = (...a: string[]) => a.map(key).join('')

@@ -9,6 +9,8 @@ export class Mirror {
     const { nx, nz, s, x0, z0 } = w.j; for (let b = 0; b < nz; b += STEP) for (let a = 0; a < nx; a += STEP) { const v = w.wy[b * nx + a]; if (!v) continue; const x = a * s + x0, z = b * s + z0, k = this.key(x, z), l = this.cells.get(k); if (l) l.push(x, v / 100, z); else this.cells.set(k, [x, v / 100, z]) }
     MIRROR.uRefl.value = this.rt.texture
   }
+  /** Water that was laid down later: x, height, z of a point every few metres. */
+  add(l: number[]) { for (let i = 0; i < l.length; i += 3) { const k = this.key(l[i], l[i + 2]), c = this.cells.get(k); if (c) c.push(l[i], l[i + 1], l[i + 2]); else this.cells.set(k, [l[i], l[i + 1], l[i + 2]]) } }
   private key(x: number, z: number) { return Math.floor(x / 128) * 4096 + Math.floor(z / 128) }
   setSize(w: number, h: number) { this.rt.setSize(Math.max(8, w >> 1), Math.max(8, h >> 1)) }
   /** The level of whichever water fills most of the view, if there is any near enough to matter. */

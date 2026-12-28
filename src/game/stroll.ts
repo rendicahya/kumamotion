@@ -11,7 +11,7 @@ import type { WalkNet } from '../sim/net'
 import type { People } from '../sim/people'
 import type { Signals } from '../sim/signals'
 import type { Collider } from '../world/collide'
-import type { World } from '../world/data'
+import { AFAR, type World } from '../world/data'
 import { key, type Hud } from './hud'
 import type { Save } from './missions'
 import { PLACES, TOURS, type Place, type Tour } from './places'
@@ -66,6 +66,6 @@ export class Stroll {
   }
   private scan() {
     const P = this.player, A = this.amb; let g = 0, c = 0, r = 0, v = 0; for (const T of this.w.j.trees) if (Math.abs(T[0] - P.x) < 38 && Math.abs(T[1] - P.z) < 38) g += T[3]; for (const p of this.people.list) { const d = Math.hypot(p.x - P.x, p.z - P.z); if (d < 26) c += 1 - d / 26 } for (let k = 0; k < 24; k++) { const a = k * .785, d = [7, 18, 34][(k / 8) | 0]; if (this.w.waterAt(P.x + Math.sin(a) * d, P.z + Math.cos(a) * d) !== null) r = Math.max(r, 1.1 - d / 40) } for (const q of this.city.all) { const d = Math.hypot(q.body.x - P.x, q.body.z - P.z); if (d < 60) v += clamp(Math.hypot(q.body.vx, q.body.vz) / 12) * (1 - d / 60) ** 2 }
-    A.green = clamp(g / 24); A.crowd = clamp(c / 9); A.river = r; A.road = clamp(v / 2.4) }
+    if (P.x > AFAR) { r = Math.max(r, this.w.annex?.roar?.(P.x, P.z) ?? 0); g = this.w.annex?.green?.(P.x, P.z) ?? 0 } A.green = clamp(g / 24); A.crowd = clamp(c / 9); A.river = r; A.road = clamp(v / 2.4) }
 }
 export { PLACES, TOURS }

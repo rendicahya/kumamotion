@@ -33,7 +33,7 @@ import { buildSekidai } from './sekidai'
 import { buildSakurayama, inSakurayama, prepareSakurayama } from './sakurayama'
 import { buildScramble, inScramble, prepareScramble } from './scramble'
 import { buildMasjid, inMasjid, prepareMasjid } from './masjid'
-import { buildTerrain, loadGround, type Terrain } from './terrain'
+import { buildTerrain, loadGround, type Terrain, type GroundTextures } from './terrain'
 import { buildMall } from './mall'
 import { buildSakura, inSakura, prepareSakura } from './sakura'
 import { buildTatsuta, inTatsuta, prepareTatsuta } from './tatsuta'
@@ -47,7 +47,7 @@ import { buildRyujin, onLevee, prepareRyujin } from './ryujin'
 import { buildYards } from './yards'
 import { buildYoume, inYoume, prepareYoume } from './youme'
 import { active, type ZONES } from './zones'
-export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; ground: Terrain; festive: Festive; rail: RailOut; solid: THREE.MeshStandardMaterial }
+export interface Built { w: World; col: Collider; mats: CityMaterials; city: CityOut; props: PropsOut; signals: Signals; trees: Trees; ground: Terrain; festive: Festive; rail: RailOut; solid: THREE.MeshStandardMaterial; tex: GroundTextures }
 export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (id: string, en: string, f: number) => Promise<void>, square?: { x: number; z: number; size: number }): Promise<Built> {
   await note('Mengunduh data kota', 'Downloading city data', .05)
   const world = World.load(q.half, square), [w, g] = await Promise.all([world, loadGround(q, world)]);
@@ -64,5 +64,5 @@ export async function buildWorld(scene: THREE.Scene, q: QualityProfile, note: (i
   await note('Menanam pohon', 'Planting trees', .84); const trees = new Trees(w, q); scene.add(trees.group); for (const t of w.j.trees) { const y = t[4] ?? w.heightAt(t[0], t[1]); if (t[3] > .3) col.addPost({ x: t[0], z: t[1], r: .32 * t[3], y0: y - 1, y1: y + 5 }) }
   const festive: Festive = active(w, 'festive') ? buildFestive(w, col, mats, decalMaterial(g)) : { group: new THREE.Group(), lamps: {}, dress() { /* nothing here */ } }; scene.add(festive.group); const lit = light([...city.lamps, ...props.lamps, ...sakura.lamps, ...parks.lamps, ...kokai.lamps, ...kuro.lamps, ...fuji.lamps, ...scr.lamps, ...saku.lamps, ...marks.lamps, ...old.lamps, ...rail.lamps, ...tsuboi.lamps, ...campus.lamps, ...fukuda.lamps, ...punjab.lamps, ...masjid.lamps, ...seki.lamps, ...tatsuta.lamps, ...reuse.lamps, ...aprice.lamps, ...gyomu.lamps, ...kpark.lamps, ...youme.lamps, ...maru.lamps, ...kmise.lamps, ...kbridge.lamps, ...ryujin.lamps, ...kita.lamps, ...halal.lamps], festive.lamps)
   await note('Melukis cakrawala', 'Painting the horizon', .88); scene.add(await buildBackdrop(w, solid)); await lit
-  props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, ground, festive, rail, solid }
+  props.stops.push(...w.spots); return { w, col, mats, city, props, signals, trees, ground, festive, rail, solid, tex: g }
 }

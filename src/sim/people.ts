@@ -5,7 +5,7 @@ import { season } from '../core/season'
 import type { QualityProfile } from '../core/settings'
 import { Anim, type Clip, type Crowd } from '../gfx/crowd'
 import type { Collider } from '../world/collide'
-import type { World } from '../world/data'
+import { AFAR, type World } from '../world/data'
 import type { VehVisual } from '../gfx/fleet'
 import type { City, Mover, Vehicle } from './city'
 import type { WalkLink, WalkNet } from './net'
@@ -25,8 +25,12 @@ const Y = new THREE.Vector3(0, 1, 0)
 export class People {
   readonly list: Ped[] = []; readonly civ: number[] = []; readonly cop: number; private R = rng(555); private filled = false; density = 1; rain = 0; private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private sph = new THREE.Sphere(); private T = 0; private lively = 1; hour = 12; readonly posts: Post[] = []; private rideA: Anim; private hip = new Map<number, number>(); private V = new THREE.Vector3(); private E = new THREE.Euler(0, 0, 0, 'YXZ')
   constructor(readonly w: World, readonly col: Collider, readonly net: WalkNet, readonly sig: Signals, readonly city: City, readonly crowd: Crowd, private q: QualityProfile, public h: PeopleHooks, private stops: { x: number; z: number; nx: number; nz: number; tram: boolean }[]) { crowd.names.forEach((n, i) => { if (!/Police|Male_Adult_12/.test(n)) this.civ.push(i) }); this.cop = crowd.names.findIndex(n => /Police/.test(n)); this.rideA = new Anim(crowd.clips.ride); const R = rng(91)
-    for (const p of w.posts) this.posts.push({ x: p.x, y: p.y ?? w.groundAt(p.x, p.z), z: p.z, in: p.y !== undefined, yaw: p.yaw, sit: !!p.floor || !!p.sit, floor: p.floor, r: R(), side: 0, ped: null })
-    for (const [x, y, z, r] of w.seats) { const open = (a: number) => col.ray(x, y + 1.2, z, x + Math.sin(a) * 40, y + 1.2, z + Math.cos(a) * 40)?.t ?? 1, yaw = open(r + Math.PI) > open(r) + .15 ? r + Math.PI : r, k = R() < .5 ? 1 : -1; this.posts.push({ x: x + Math.sin(yaw) * .1 + Math.cos(yaw) * .46 * k, y, z: z + Math.cos(yaw) * .1 - Math.sin(yaw) * .46 * k, yaw, sit: true, r: R(), side: k, ped: null }) } }
+    this.settle(R) }
+  private had = [0, 0]
+  /** Takes in stall keepers and benches that have been added since. */
+  settle(R: () => number = this.R) { const { w, col } = this, [a, b] = this.had; this.had = [w.posts.length, w.seats.length]
+    for (const p of w.posts.slice(a)) this.posts.push({ x: p.x, y: p.y ?? w.groundAt(p.x, p.z), z: p.z, in: p.y !== undefined, yaw: p.yaw, sit: !!p.floor || !!p.sit, floor: p.floor, r: R(), side: 0, ped: null })
+    for (const [x, y, z, r] of w.seats.slice(b)) { const open = (a: number) => col.ray(x, y + 1.2, z, x + Math.sin(a) * 40, y + 1.2, z + Math.cos(a) * 40)?.t ?? 1, yaw = open(r + Math.PI) > open(r) + .15 ? r + Math.PI : r, k = R() < .5 ? 1 : -1; this.posts.push({ x: x + Math.sin(yaw) * .1 + Math.cos(yaw) * .46 * k, y, z: z + Math.cos(yaw) * .1 - Math.sin(yaw) * .46 * k, yaw, sit: true, r: R(), side: k, ped: null }) } }
   /** Which half of a bench is taken: 1, -1 or 0. */
   benchTaken(x: number, z: number) { for (const p of this.posts) if (p.sit && !p.floor && p.ped && Math.hypot(p.x - x, p.z - z) < .7) return Math.sign((p.x - x) * Math.cos(p.yaw) - (p.z - z) * Math.sin(p.yaw)); return 0 }
   /** Stall keepers by day, people resting on benches: they stay where they are and are replaced when the player comes back. */
@@ -45,7 +49,7 @@ export class People {
   }
   /** Repopulate at once after a jump cut. */
   refill() { this.filled = false }
-  populate(x: number, z: number, cam: THREE.Camera, y = this.w.groundAt(x, z)) { if (!this.filled || ((this.T * 60) | 0) % 20 === 0) this.keepPosts(x, z, y); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const h = this.hour, late = h < 5 || h > 23 ? .3 : h < 7 || h > 21.5 ? .6 : 1; if (!this.filled || ((this.T * 60) | 0) % 40 === 0) this.lively = clamp(this.net.busy(x, z) / 270, .22, 1); const want = Math.round(this.q.peds * this.density * this.lively * late), n = this.list.filter(p => p.role === 'civ').length; if (!this.filled) { for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.mission && p.role === 'civ' && Math.hypot(p.x - x, p.z - z) > 128) this.list.splice(i, 1) } for (let i = 0; i < want * 4 && this.list.length < want; i++) this.spawn(x, z, 3, 100); this.filled = true } else for (let i = 0; i < 3 && n < want; i++) this.spawn(x, z, 30, 105); for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i], d = Math.hypot(p.x - x, p.z - z); if (p.gone || (!p.mission && d > (p.state === 'dead' || p.state === 'down' ? 70 : 128)) || (n > want * 1.25 && p.role === 'civ' && d > 80)) this.list.splice(i, 1) } }
+  populate(x: number, z: number, cam: THREE.Camera, y = this.w.groundAt(x, z)) { if (!this.filled || ((this.T * 60) | 0) % 20 === 0) this.keepPosts(x, z, y); this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const h = this.hour, late = h < 5 || h > 23 ? .3 : h < 7 || h > 21.5 ? .6 : 1; if (!this.filled || ((this.T * 60) | 0) % 40 === 0) this.lively = clamp(this.net.busy(x, z) / 270, .22, 1); const want = Math.round(this.q.peds * this.density * this.lively * late * (x > AFAR ? .4 : 1)), n = this.list.filter(p => p.role === 'civ').length; if (!this.filled) { for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.mission && p.role === 'civ' && Math.hypot(p.x - x, p.z - z) > 128) this.list.splice(i, 1) } for (let i = 0; i < want * 4 && this.list.length < want; i++) this.spawn(x, z, 3, 100); this.filled = true } else for (let i = 0; i < 3 && n < want; i++) this.spawn(x, z, 30, 105); for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i], d = Math.hypot(p.x - x, p.z - z); if (p.gone || (!p.mission && d > (p.state === 'dead' || p.state === 'down' ? 70 : 128)) || (n > want * 1.25 && p.role === 'civ' && d > 80)) this.list.splice(i, 1) } }
   movers(out: Mover[]) { for (const p of this.list) if (p.state !== 'dead' && p.state !== 'down' && p.state !== 'fly') out.push({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, r: .32, veh: null, ped: p }) }
   // ------------------------------------------------------------ reactions
   scare(x: number, z: number, r: number) { for (const p of this.list) if (p.role === 'civ' && p.state !== 'fly' && p.state !== 'down' && p.state !== 'dead' && p.state !== 'getup' && Math.hypot(p.x - x, p.z - z) < r) { p.state = 'flee'; p.t = 5 + this.R() * 6; p.dx = x; p.dz = z } }

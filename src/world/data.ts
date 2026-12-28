@@ -25,7 +25,11 @@ export interface WorldJson {
 interface BridgeRt extends Bridge { path: Path; ys: number[]; box: [number, number, number, number] }
 /** Walkable floor above the terrain: a terrace, a stair or a footbridge. */
 export interface Deck { l: number[]; y: (x: number, z: number) => number; box: [number, number, number, number] }
+/** Everything east of this line belongs to a place far outside the city that is laid down beside it. */
+export const AFAR = 5500, /** and here is the middle of the valley of Tsūjun Bridge */ VX = 7000
+export interface Annex { x0: number; z0: number; x1: number; z1: number; n: number; /** heights and water in centimetres, one value per metre */ h: Int16Array; wy: Int16Array; /** how loud the water is there */ roar?: (x: number, z: number) => number; /** trees close by */ green?: (x: number, z: number) => number; /** within the walls of a house */ inside?: (x: number, z: number) => boolean }
 export class World {
+  annex: Annex | null = null
   /** bicycles in the parts of the city that are not loaded */ bikesAfar: [number, number][] = []
   readonly decks: Deck[] = []; private over = new Map<number, { b: BridgeRt[]; d: Deck[] }>() // what spans each 16 m cell
   private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
@@ -48,13 +52,13 @@ export class World {
     if (wd.wide) { wd.wide.s = await loadPixels(A, undefined, half ? .25 : .125); thin(wd) } return wd
   }
   /** Whether a point lies in the loaded part, m metres from its edge. */
-  here(x: number, z: number, m = 0) { const b = this.win; return !b || x > b[0] + m && z > b[1] + m && x < b[2] - m && z < b[3] - m }
+  here(x: number, z: number, m = 0) { if (x > AFAR) return !!this.annex; const b = this.win; return !b || x > b[0] + m && z > b[1] + m && x < b[2] - m && z < b[3] - m }
   /** Whether anything of a line does. */
   sees(p: ArrayLike<number>, m = 0, st = 2) { if (!this.win) return true; for (let i = 0; i < p.length; i += st) if (this.here(p[i], p[i + 1], -m)) return true; return false }
   /** Metres to the nearest edge of the loaded part behind which the city goes on. */
-  rim(x: number, z: number) { const b = this.win, f = this.full; return b ? Math.min(b[0] > f.x0 + 1 ? x - b[0] : 1e9, b[1] > f.z0 + 1 ? z - b[1] : 1e9, b[2] < f.x1 - 1 ? b[2] - x : 1e9, b[3] < f.z1 - 1 ? b[3] - z : 1e9) : 1e9 }
+  rim(x: number, z: number) { if (x > AFAR) return 1e9; const b = this.win, f = this.full; return b ? Math.min(b[0] > f.x0 + 1 ? x - b[0] : 1e9, b[1] > f.z0 + 1 ? z - b[1] : 1e9, b[2] < f.x1 - 1 ? b[2] - x : 1e9, b[3] < f.z1 - 1 ? b[3] - z : 1e9) : 1e9 }
   /** Hand-laid footpaths (terraces, stairs, park paths) for the walking network, benches to sit on, and places where people stop. */
-  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** joined to the streets at its far end too */ both?: boolean; /** crowd weight */ w?: number; /** indoors, on one of several storeys: height of each point */ y?: number[]}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** height, where storeys lie above it */ y?: number; /** on a chair */ sit?: boolean; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
+  readonly lanes: { p: number[]; half: number; join: boolean | 'street' ; /** joined to the streets at its far end too */ both?: boolean; /** crowd weight */ w?: number; /** strolled on, but never part of a route */ aside?: boolean; /** indoors, on one of several storeys: height of each point */ y?: number[]}[] = []; readonly seats: [x: number, y: number, z: number, yaw: number][] = []; readonly posts: { x: number; z: number; yaw: number; /** height, where storeys lie above it */ y?: number; /** on a chair */ sit?: boolean; /** sits on a picnic sheet, in spring only */ floor?: boolean }[] = [] /* people who keep a stall */; rails: Rail[] = []; readonly spots: { x: number; z: number; nx: number; nz: number; tram: boolean }[] = []
   /** Turns nobody makes, from one street into another: across a median or against a slip road. */ readonly noTurn: [number, number][] = []
   /** Pavements laid by hand along a mapped street, in place of the ones derived from its width; `ride`: a cycle path; `node`: where its ends connect, if not at those of the street. */ readonly foot = new Map<number, { p: number[]; half: number; w: number; ride?: true; node?: [number, number] }[]>()
   /** Bridges built by hand: the box they lie in and the height of the road, null beside it. */ readonly spans: { box: Box; y: (x: number, z: number) => number | null }[] = []
@@ -64,11 +68,11 @@ export class World {
     const d: Deck = { l, y: typeof y === 'number' ? () => y : y, box: b }; this.decks.push(d); this.span(b, c => c.d.push(d))
   }
   /** Inside the built-up area, m metres from its edge. */
-  live(x: number, z: number, m = 0) { return this.here(x, z, m) && this.city(x, z, m) }
+  live(x: number, z: number, m = 0) { if (x > AFAR) { const q = this.annex; return !!q && x > q.x0 + m && z > q.z0 + m && x < q.x1 - m && z < q.z1 - m } return this.here(x, z, m) && this.city(x, z, m) }
   /** The same, loaded or not. */
   city(x: number, z: number, m = 0) { for (const [a, b, c, d] of this.j.live) if (x > a + m && z > b + m && x < c - m && z < d - m) return true; return false }
   /** Nearest point of the built-up area. */
-  keepIn(p: { x: number; z: number }, m: number) { if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; const W = this.win ?? [-1e9, -1e9, 1e9, 1e9]; for (const r of this.j.live) { const a = Math.max(r[0], W[0]), b = Math.max(r[1], W[1]), c = Math.min(r[2], W[2]), d = Math.min(r[3], W[3]); if (c - a < 2 * m || d - b < 2 * m) continue; const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
+  keepIn(p: { x: number; z: number }, m: number) { const Q = this.annex; if (Q && p.x > AFAR) { p.x = clamp(p.x, Q.x0 + m, Q.x1 - m); p.z = clamp(p.z, Q.z0 + m, Q.z1 - m); return } if (this.live(p.x, p.z, m)) return; let bd = 1e9, bx = p.x, bz = p.z; const W = this.win ?? [-1e9, -1e9, 1e9, 1e9]; for (const r of this.j.live) { const a = Math.max(r[0], W[0]), b = Math.max(r[1], W[1]), c = Math.min(r[2], W[2]), d = Math.min(r[3], W[3]); if (c - a < 2 * m || d - b < 2 * m) continue; const x = clamp(p.x, a + m, c - m), z = clamp(p.z, b + m, d - m), D = Math.hypot(x - p.x, z - p.z); if (D < bd) { bd = D; bx = x; bz = z } } p.x = bx; p.z = bz }
   /** Kerbside kept free of hedges and guard pipes, where walkers keep to a narrow line: x, z, radius. */ readonly bare: [number, number, number][] = []
   /** Ceilings low enough to get between the camera and the player. */ readonly ceilings: { l: number[]; y: number }[] = []
   /** Evens out what a vanished building left behind in the survey of the ground. */
@@ -80,11 +84,12 @@ export class World {
     for (const p of this.spans) over(p.box, p.y); return o
   }
   heightAt(x: number, z: number): number {
+    if (x > AFAR) { const q = this.annex; if (!q) return 0; const n = q.n, A = q.h, a = clamp(x - q.x0, 0, n - 1.001), b = clamp(z - q.z0, 0, n - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * n + i; return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100 }
     const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? .125 : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100
   }
   /** Water surface height or null when dry. */
-  waterAt(x: number, z: number): number | null { if (this.wide && !this.here(x, z)) { const { n, m, wy } = this.wide, F = this.full, i = Math.floor((x - F.x0) / this.j.s / 4), k = Math.floor((z - F.z0) / this.j.s / 4), v = i < 0 || k < 0 || i >= n || k >= m ? 0 : wy[k * n + i]; return v === 0 ? null : v / 100 } const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v / 100 }
+  waterAt(x: number, z: number): number | null { if (x > AFAR) { const q = this.annex, i = q ? Math.round(x - q.x0) : -1, j = q ? Math.round(z - q.z0) : -1; if (!q || i < 0 || j < 0 || i >= q.n || j >= q.n) return null; const v = q.wy[j * q.n + i]; return v ? v / 100 : null } if (this.wide && !this.here(x, z)) { const { n, m, wy } = this.wide, F = this.full, i = Math.floor((x - F.x0) / this.j.s / 4), k = Math.floor((z - F.z0) / this.j.s / 4), v = i < 0 || k < 0 || i >= n || k >= m ? 0 : wy[k * n + i]; return v === 0 ? null : v / 100 } const { nx: n, nz, s, x0, z0 } = this.j, i = Math.floor((x - x0) / s), j = Math.floor((z - z0) / s); if (i < 0 || j < 0 || i >= n || j >= nz) return null; const v = this.wy[j * n + i]; return v === 0 ? null : v / 100 }
   /** Walkable/drivable height; bridge decks win when the query is above (or not far below) them. */
   groundAt(x: number, z: number, y = 1e9): number {
     let g = this.heightAt(x, z); const o = this.over.get((Math.floor(x / 16) + 512) * 1024 + Math.floor(z / 16) + 512); if (!o) return g
@@ -101,6 +106,7 @@ export class World {
   }
   normalAt(x: number, z: number, out = new THREE.Vector3(), y = 1e9): THREE.Vector3 { const e = .8; return out.set(this.groundAt(x - e, z, y) - this.groundAt(x + e, z, y), 2 * e, this.groundAt(x, z - e, y) - this.groundAt(x, z + e, y)).normalize() }
   private sdf(c: number, x: number, z: number): number {
+    if (x > AFAR) return -6
     const J = this.j; if (this.wide?.s.length && !this.here(x, z)) { const { n, m, s } = this.wide, F = this.full; return (s[(clamp(Math.floor((z - F.z0) / J.s / 4), 0, m - 1) * n + clamp(Math.floor((x - F.x0) / J.s / 4), 0, n - 1)) * 3 + c] - 127.5) / 127.5 * 6 }
     if (this.fine === 1) { const A = this.splat, m = J.nx, fx = clamp((x - J.x0) / J.s - .5, 0, m - 1.001), fz = clamp((z - J.z0) / J.s - .5, 0, J.nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = (j * m + i) * 3 + c, d = m * 3; return (((A[k] * (1 - u) + A[k + 3] * u) * (1 - v) + (A[k + d] * (1 - u) + A[k + d + 3] * u) * v) - 127.5) / 127.5 * 6 }
     const m = J.nx * 2, i = clamp(Math.floor((x - J.x0) / J.s * 2), 0, m - 1), j = clamp(Math.floor((z - J.z0) / J.s * 2), 0, J.nz * 2 - 1); return (this.splat[(j * m + i) * 3 + c] - 127.5) / 127.5 * 6 }

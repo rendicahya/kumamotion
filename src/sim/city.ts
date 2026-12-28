@@ -33,6 +33,8 @@ export class City {
     return { id: this.nid++, kind, model, body, name: cop ? 'Patroli Polisi' : taxi ? 'Taksi Higo' : LABEL[model], vis: { model, pos: new THREE.Vector3(), quat: new THREE.Quaternion(), a, b, brake: 0, head: 0, ind: 0, siren: 0, dmg: 0, steer: 0, spin: 0, seed: this.R() }, legs: [], s: 0, v: 0, wait: 0, horn: 0, dead: false, taxi, cop, idle: 0, ctl: { throttle: 0, steer: 0, hand: false }, seen: 0, route: [], dwell: 0, stopDone: -1, driver: (this.R() * 1e6) | 0, locked: false, mission: false, crashT: 0, indOff: 0 }
   }
   private key(x: number, z: number) { return Math.floor((x + 1600) / G) * 1024 + Math.floor((z + 1600) / G) }
+  /** One more parked car. */
+  park(x: number, z: number, yaw: number) { const v = this.make(this.pick(true), 'parked'); v.body.place(this.w, x, z, yaw); this.sync(v, 0); this.parkAdd(v) }
   private parkAdd(v: Vehicle) { const k = this.key(v.body.x, v.body.z), a = this.parkGrid.get(k); if (a) a.push(v); else this.parkGrid.set(k, [v]) }
   parkNear(x: number, z: number, r: number, out: Vehicle[] = []): Vehicle[] { const n = Math.ceil(r / G); for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const a = this.parkGrid.get(this.key(x + i * G, z + j * G)); if (a) for (const v of a) if (Math.hypot(v.body.x - x, v.body.z - z) < r + v.body.info.L / 2) out.push(v) } return out }
   /** Moves a parked car into the active list. */
