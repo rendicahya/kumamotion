@@ -29,5 +29,7 @@ export class Signals {
   /** Seconds of steady green man left, and seconds since it came on (only meaningful while it shows). */
   walkLeft(it: number, ph: number): number { if (this.scr[it]) { const a = this.all(it); return a < 0 ? 0 : Math.max(0, SGO - a) } return Math.max(0, this.greenLeft(it, 1 - ph) - FLASH) }
   walkFor(it: number, ph: number): number { return this.scr[it] ? this.all(it) : G - this.greenLeft(it, 1 - ph) }
+  /** Seconds until cars get the green to drive over this crossing (at a scramble: over any of them). */
+  openIn(it: number, ph: number): number { return this.scr[it] ? SCYC - this.at(it, 0) : CYC - this.at(it, ph) }
   man(it: number, ph: number): Man { if (this.walk(it, ph)) return 'g'; if (this.scr[it]) { const a = this.all(it); return a >= 0 && a < SGO + 8 ? 'f' : 'r' } return this.greenLeft(it, 1 - ph) > .6 ? 'f' : 'r' }
 }
