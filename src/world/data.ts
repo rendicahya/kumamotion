@@ -30,7 +30,7 @@ export const AFAR = 5500, /** and here is the middle of the valley of Tsūjun Br
 export interface Annex { x0: number; z0: number; x1: number; z1: number; n: number; /** heights and water in centimetres, one value per metre */ h: Int16Array; wy: Int16Array; /** how loud the water is there */ roar?: (x: number, z: number) => number; /** trees close by */ green?: (x: number, z: number) => number; /** within the walls of a house */ inside?: (x: number, z: number) => boolean }
 export class World {
   annex: Annex | null = null
-  /** bicycles in the parts of the city that are not loaded */ bikesAfar: [number, number][] = []
+  /** bicycles and motorcycles in the parts of the city that are not loaded */ bikesAfar: [number, number][] = []; motosAfar: [number, number][] = []
   readonly decks: Deck[] = []; private over = new Map<number, { b: BridgeRt[]; d: Deck[] }>() // what spans each 16 m cell
   private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
   /** ground and water level in whole centimetres, one value per metre; water is 0 where it is dry */ readonly h: Int16Array; readonly wy: Int16Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
@@ -48,6 +48,7 @@ export class World {
   /** Loads the city, or only the square of it around a point. */
   static async load(half = false, sq?: { x: number; z: number; size: number }): Promise<World> {
     const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = await fetchJson<WorldJson>('data/world.bin'), c = sq && crop(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
+    j.props.bike = withMotos(j.props.bike)
     const [h, w] = await Promise.all([fetchBin('data/height.bin'), fetchBin('data/water.bin')]), wd = new World(j, h, w, c), [s, px] = await Promise.all([loadBitmap(A, undefined, part), loadPixels(A, part)]); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; wd.part = part
     if (wd.wide) { wd.wide.s = await loadPixels(A, undefined, half ? .25 : .125); thin(wd) } return wd
   }
@@ -117,6 +118,14 @@ export class World {
   inArcade(x: number, z: number, y?: number): boolean { return this.j.arcades.some(a => (!a.y || y !== undefined && y > a.y[0] - .5 && y < a.y[1] + 3) && pointInPoly(x, z, a.l)) }
   str(i: number) { return i >= 0 ? this.j.strs[i] : '' }
 }
+/** What the fourth value of a bicycle stand says when a motorcycle stands there. */
+export const MOTO = 2
+/** Puts a motorcycle at the end of some rows of bicycles, in place of those it leaves no room for. The same ones every time, whichever part of the city is loaded. */
+export function withMotos(bikes: number[][]): number[][] {
+  const cells = new Map<string, number[][]>(), at = (x: number, z: number) => Math.floor(x / 2) + ',' + Math.floor(z / 2), gone = new Set<number[]>(); for (const b of bikes) { const k = at(b[0], b[1]), c = cells.get(k); if (c) c.push(b); else cells.set(k, [b]) }
+  const near = (b: number[], r: number) => { const o: number[][] = []; for (const i of [-2, 0, 2]) for (const k of [-2, 0, 2]) for (const q of cells.get(at(b[0] + i, b[1] + k)) ?? []) if (q !== b && Math.hypot(q[0] - b[0], q[1] - b[1]) < r) o.push(q); return o }
+  return bikes.map(b => { const h = Math.abs(Math.round(b[0] * 10) * 73856093 ^ Math.round(b[1] * 10) * 19349663) % 8; if (h || gone.has(b)) return b; const l = near(b, 1); if (l.length > 1 || l.some(q => gone.has(q) || q[3] === MOTO)) return b; for (const q of near(b, .8)) gone.add(q); return [b[0], b[1], b[2], MOTO] }).filter(b => !gone.has(b))
+}
 /** Narrows the description of the world to a square around a point. */
 function crop(j: WorldJson, o: { x: number; z: number; size: number }): Crop {
   const N = j.nx, NZ = j.nz, M = Math.min(N, NZ, Math.round(o.size / j.s / 192) * 192), at = (c: number, max: number) => clamp(Math.round((c / j.s - M / 2) / 64) * 64, 0, max - M), i0 = at(o.x - j.x0, N), j0 = at(o.z - j.z0, NZ)
@@ -124,7 +133,7 @@ function crop(j: WorldJson, o: { x: number; z: number; size: number }): Crop {
 }
 /** Drops what stands outside the loaded part; the houses just beyond it stay as plain blocks. Streets and junctions keep their numbers. */
 function thin(w: World): void {
-  w.bikesAfar = w.j.props.bike.filter(([x, z]) => !w.here(x, z, -20)).map(([x, z]) => [x, z])
+  const away = (moto: boolean) => w.j.props.bike.filter(q => (q[3] === MOTO) === moto && !w.here(q[0], q[1], -20)).map(([x, z]): [number, number] => [x, z]); w.bikesAfar = away(false); w.motosAfar = away(true)
   const J = w.j, z = Object.values(ZONES).filter(b => meet(b, w.win!)), kept = (x: number, y: number) => w.here(x, y) || z.some(b => x > b[0] && y > b[1] && x < b[2] && y < b[3]), REACH = 560
   const near: Building[] = [], far = J.far.filter(f => w.here(f.l[0] / 10, f.l[1] / 10, -900)); J.buildings.forEach((b, i) => { b.i = i; const l = b.p[0].l[0], x = l[0] / 100, y = l[1] / 100; if (kept(x, y)) near.push(b); else if (w.here(x, y, -REACH)) for (const p of b.p) far.push({ t: p.t, g: p.g, l: p.l[0].filter((_, k) => k % 4 < 2).map(v => v / 10) }) }); J.buildings = near; J.far = far
   const pt = (m: number) => (q: readonly [number, number, ...unknown[]] | number[]) => w.here(q[0], q[1], -m), ln = (l: number[]) => w.sees(l, 30), P = J.props; J.trees = J.trees.filter(pt(240)); J.curbs = J.curbs.filter(ln); J.eline = J.eline.filter(ln); J.parked = J.parked.filter(pt(20)); for (const k of ['stop', 'tomare', 'dash', 'center'] as const) J.marks[k] = J.marks[k].filter(ln); J.marks.cw = J.marks.cw.filter(c => w.here(c.c[0], c.c[1], -40))

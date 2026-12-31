@@ -20,8 +20,8 @@ interface Walk { lane?: number; tour: Tour; i: number; p: number[]; cross: Map<n
 export class Stroll {
   on = false; tour: Walk | null = null; private seen = new Set<string>(); private cardT = 0; private card: HTMLElement; private scanT = 0; private amb = { green: 0, crowd: 0, river: 0, road: 0 }; private idle = 0; private look: [number, number, number] | null = null
   constructor(private w: World, private col: Collider, private walk: WalkNet, private sig: Signals, private player: Player, private cam: Cam, private hud: Hud, private audio: Audio, private save: Save, private city: City, private people: People, private clock: { hour: number }) { this.card = document.createElement('div'); this.card.className = 'card'; hud.root.append(this.card) }
-  begin() { this.on = true; this.player.calm = true; this.cam.fp = true; this.cam.snap = true; this.hud.root.classList.add('calm'); this.hud.objective(''); this.hud.timerText(null); this.seen.clear() }
-  end() { this.on = false; this.stopTour(); this.player.calm = false; this.player.seat = null; this.cam.fp = false; this.cam.snap = true; this.hud.root.classList.remove('calm'); this.card.classList.remove('on'); this.audio.ambient(null) }
+  begin() { this.on = true; this.player.calm = this.people.calm = true; this.cam.fp = true; this.cam.snap = true; this.hud.root.classList.add('calm'); this.hud.objective(''); this.hud.timerText(null); this.seen.clear() }
+  end() { this.on = false; this.stopTour(); this.player.calm = this.people.calm = false; this.player.seat = null; this.cam.fp = false; this.cam.snap = true; this.hud.root.classList.remove('calm'); this.card.classList.remove('on'); this.audio.ambient(null) }
   /** Jumps to a place, onto its nearest path, facing what is worth seeing. */
   private jam = false; private side = 1; private sideT = 0
   /** Bends the way round vehicles that stand in it, as people do between queueing cars. True while one is close. */

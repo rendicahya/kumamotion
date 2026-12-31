@@ -4,10 +4,10 @@ import { SIP, sipAt } from '../src/gfx/crowd'
 import { complete, suggest } from '../src/core/settings'
 import { describe, expect, it, vi } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
-import { Body, SPECS, carVsCar } from '../src/sim/carphys'
+import { Body, FALLEN, SPECS, STAND, carVsCar } from '../src/sim/carphys'
 import type { ModelInfo } from '../src/gfx/fleet'
 import { Weather } from '../src/sim/weather'
-import type { World } from '../src/world/data'
+import { MOTO, withMotos, type World } from '../src/world/data'
 import { Leaps, border } from '../src/core/mouse'
 import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
@@ -33,25 +33,38 @@ describe('vehicle physics', () => {
   it('holds a bend instead of counting it twice: the sideways pull is what the path asks for', () => { const b = new Body('hatch', info, SPECS.hatch); b.place(flat, 0, 0, 0); b.vz = 12; drive(b, .8, .5, 1); const vx = b.vx, vz = b.vz, w = b.w; b.step(1 / 60, { throttle: .5, steer: 1, hand: false }, flat); expect(Math.hypot(b.vx - vx, b.vz - vz) * 60 / (w * Math.hypot(vx, vz))).toBeGreaterThan(.85) })
   it('separates overlapping cars and conserves momentum', () => { const a = new Body('hatch', info, SPECS.hatch), b = new Body('hatch', info, SPECS.hatch); a.place(flat, 0, 0, 0); b.place(flat, 0, 4, 0); a.vz = 10; const i = carVsCar(a, b)!; expect(i.v).toBeGreaterThan(5); expect(a.vz + b.vz).toBeCloseTo(10, 5); expect(b.vz).toBeGreaterThan(a.vz) })
 })
+describe('motorcycles', () => {
+  const two = { ...info, w: .84, L: 2.1, a: .747, b: .653, wheelBase: 1.4 } as ModelInfo, moto = () => { const b = new Body('moto', two, SPECS.moto); b.place(flat, 0, 0, 0); return b }
+  it('take a street corner at town speed and lean into it, to the left and to the right', () => { for (const side of [1, -1]) { const b = moto(); b.vz = 45 / 3.6; let t = 0, lean = 0; while (Math.abs(b.yaw) < Math.PI / 2 && t < 5) { drive(b, .01, .5, side); t += 1 / 60; lean = Math.max(lean, -b.roll * side) } expect(t).toBeLessThan(2); expect(Math.max(Math.abs(b.x), b.z)).toBeLessThan(16); expect(lean).toBeGreaterThan(.4); expect(lean).toBeLessThanOrEqual(.75); drive(b, .8, .5, 0); expect(Math.abs(b.w)).toBeLessThan(.05); expect(Math.abs(b.roll)).toBeLessThan(.08) } })
+  it('stand on their stand without a rider, lie on the side after a fall, and come upright again', () => { const b = moto(); b.rest = STAND; drive(b, 1.5, 0, 0, true); expect(b.roll).toBeCloseTo(STAND, 2); b.rest = -FALLEN; drive(b, 1.5, 0, 0, true); expect(b.roll).toBeCloseTo(-FALLEN, 2); b.rest = 0; drive(b, 1.5, 0, 0); expect(b.roll).toBeCloseTo(0, 2) })
+  it('stand at the end of some rows of bicycles, always the same ones, with room beside them', () => {
+    const row: number[][] = []; for (let i = 0; i < 300; i++) for (let k = 0; k < 4; k++) row.push([i * 7.3, k * .65 + (i % 9) * 11, 0, k & 1]); const a = withMotos(row), m = a.filter(q => q[3] === MOTO); expect(m.length).toBeGreaterThan(30); expect(m.length).toBeLessThan(200); expect(withMotos(row)).toEqual(a)
+    for (const q of m) for (const o of a) if (o !== q) expect(Math.hypot(o[0] - q[0], o[1] - q[1])).toBeGreaterThanOrEqual(.8) })
+})
 describe('suspension', () => {
   it('evens out small bumps, keeps to a steady slope, and never leaves the ground for good', () => {
     const run = (h: (z: number) => number) => { const w = { ...flat, groundAt: (_: number, z: number) => h(z) } as unknown as World, b = new Body('hatch', info, SPECS.hatch); b.place(w, 0, 0, 0); b.vz = 14; let g = 0, c = 0, n = 0, off = 0; const Y: number[] = [], S: number[] = []; for (let i = 0; i < 240; i++) { b.step(1 / 60, { throttle: .5, steer: 0, hand: false }, w); Y.push(b.y); S.push(b.y + b.lift); if (i > 60) { off = Math.max(off, Math.abs(b.lift)); const j = Y.length - 1; g += Math.abs(Y[j] - 2 * Y[j - 1] + Y[j - 2]); c += Math.abs(S[j] - 2 * S[j - 1] + S[j - 2]); n++ } } return { ground: g / n, body: c / n, off } }
     const rough = run(z => Math.round(Math.sin(z * 1.9) * 1.4) / 100); expect(rough.body).toBeLessThan(rough.ground * .4); expect(rough.off).toBeLessThanOrEqual(.09); expect(run(z => z * .06).off).toBeLessThan(.004) })
 })
+/** A bare player and camera, in the story or strolling. */
+const rig = async (stroll: boolean) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false })); const { Cam, Player } = await import('../src/game/player'), clip = (name: string) => ({ name, dur: 1, loop: true, mate: [], speed: 1, air: 0, up: 0 }), clips = new Proxy({}, { get: (_, n) => clip(String(n)) })
+  const w = { ...flat, waterAt: () => null, normalAt: (_x: number, _z: number, n: THREE.Vector3) => n.set(0, 1, 0), belts: [], ceilings: [], keepIn: () => {} } as unknown as World, city = { near: () => [], parkNear: () => [] }, col = { resolve: () => {}, ray: () => null }
+  const p = new Player(w, col as never, city as never, { list: [] } as never, { names: [], clips, hipHeight: () => 1, hipAt: () => 0 } as never, {} as never, { sfx() {}, shake() {} } as never); p.calm = stroll; const s = complete(null), cam = new Cam(new THREE.PerspectiveCamera(), s, w, col as never); cam.fp = stroll
+  const inp = (o: object = {}, ...held: string[]) => ({ enabled: true, mx: 0, my: 0, gas: 0, lx: 0, ly: 0, wheel: 0, is: (a: string) => held.includes(a), pressed: () => false, ...o }) as never; return { p, cam, s, inp } }
 describe('moving about', () => {
-  /** A bare player and camera, in the story or strolling. */
-  const rig = async (stroll: boolean) => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false })); const { Cam, Player } = await import('../src/game/player'), clip = (name: string) => ({ name, dur: 1, loop: true, mate: [], speed: 1, air: 0, up: 0 }), clips = new Proxy({}, { get: (_, n) => clip(String(n)) })
-    const w = { ...flat, waterAt: () => null, normalAt: (_x: number, _z: number, n: THREE.Vector3) => n.set(0, 1, 0), belts: [], ceilings: [], keepIn: () => {} } as unknown as World, city = { near: () => [], parkNear: () => [] }, col = { resolve: () => {}, ray: () => null }
-    const p = new Player(w, col as never, city as never, { list: [] } as never, { names: [], clips, hipHeight: () => 1, hipAt: () => 0 } as never, {} as never, { sfx() {}, shake() {} } as never); p.calm = stroll; const s = complete(null), cam = new Cam(new THREE.PerspectiveCamera(), s, w, col as never); cam.fp = stroll
-    const inp = (o: object = {}, ...held: string[]) => ({ enabled: true, mx: 0, my: 0, gas: 0, lx: 0, ly: 0, wheel: 0, is: (a: string) => held.includes(a), pressed: () => false, ...o }) as never; return { p, cam, s, inp } }
   it('is as fast while strolling as in the story: walking, running and sprinting', async () => {
     for (const [held, v] of [['walk', 1.4], ['', 3.15], ['sprint', 5.9]] as const) for (const stroll of [false, true]) { const { p, inp } = await rig(stroll); for (let i = 0; i < 120; i++) p.update(1 / 60, inp({ my: 1 }, held), 0); expect(Math.hypot(p.vx, p.vz)).toBeCloseTo(v, 1) } })
-  it('turns the view with the mouse on foot, and with the vehicle on a bicycle or in a car', async () => {
-    for (const stroll of [false, true]) for (const view of [0, 1]) for (const model of ['', 'bicycle', 'hatch'] as const) { if (stroll && model === 'hatch') continue
+  it('turns the view with the mouse on foot, and with the vehicle on a bicycle, a motorcycle or in a car', async () => {
+    for (const stroll of [false, true]) for (const view of [0, 1]) for (const model of ['', 'bicycle', 'moto', 'hatch'] as const) { if (stroll && model === 'hatch') continue
       const { p, cam, s, inp } = await rig(stroll); s.cams.stroll.view = view; if (model) { const b = new Body(model, info, SPECS[model]); b.place(flat, 0, 0, .7); p.car = { model, body: b } as never; p.mode = 'car'; p.follow() } cam.update(1 / 60, inp(), p); const yaw = cam.yaw, pitch = cam.pitch
       for (let i = 0; i < 30; i++) cam.update(1 / 60, inp({ lx: 40, ly: 25 }), p); if (!model) { expect(Math.abs(wrapPi(cam.yaw - yaw))).toBeGreaterThan(.1); continue } expect(cam.yaw).toBeCloseTo(.7); expect(cam.pitch).toBeCloseTo(pitch)
       p.car!.body.yaw = 1.5; p.follow(); for (let i = 0; i < 90; i++) cam.update(1 / 60, inp({ lx: -40 }), p); expect(cam.yaw).toBeCloseTo(1.5, 2) } })
+})
+describe('getting on', () => {
+  it('takes what stands free while strolling, the one in front of him first, and no car nor a rider in traffic', async () => { const { p } = await rig(true), at = (model: string, x: number, z: number, kind = 'parked') => { const b = new Body(model, info.L ? { ...info, w: .7, L: 2 } as ModelInfo : info, SPECS[model]); b.place(flat, x, z, 0); return { model, kind, body: b, locked: false } }, near = (...l: object[]) => { (p.city as unknown as { vehiclesNear: () => object[] }).vehiclesNear = () => l }
+    const m = at('moto', 1.1, 0), c = at('bicycle', -1.1, 0); near(at('hatch', 1, 0), at('moto', 1, 0, 'ai')); expect(p.nearestCar()).toBeNull(); near(c, m); p.yaw = Math.PI / 2; expect(p.nearestCar()).toBe(m); p.yaw = -Math.PI / 2; expect(p.nearestCar()).toBe(c); p.calm = false; near(at('moto', 1, 0, 'ai')); expect(p.nearestCar()).not.toBeNull() })
+  it('leaves the motorcycle on its stand, or lying where he fell', async () => { for (const fall of [false, true]) { const { p } = await rig(true), b = new Body('moto', info, SPECS.moto); b.place(flat, 0, 0, 0); p.car = { model: 'moto', kind: 'player', body: b, ctl: {} } as never; p.mode = 'car'; if (fall) p.throwOff(3, 0, 2, 40); else p.exit(); expect(Math.abs(b.rest)).toBe(fall ? FALLEN : STAND); expect(p.hp).toBe(100); expect(p.mode).toBe(fall ? 'fly' : 'foot') } })
 })
 describe('playing without a connection', () => {
   const home = 'https://x.io/kumamotion/', wait = (n: number) => new Promise<void>(r => setTimeout(r, n))
