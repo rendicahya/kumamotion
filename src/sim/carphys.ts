@@ -15,14 +15,14 @@ export interface Controls { throttle: number; steer: number; hand: boolean }
 export interface Impact { v: number; x: number; y: number; z: number; other: Body | null }
 const N = new THREE.Vector3(), Fw = new THREE.Vector3(), Lf = new THREE.Vector3(), Mx = new THREE.Matrix4()
 export class Body {
-  x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0; vy = 0; w = 0; steer = 0; spin = 0; air = false; slip = 0; gear = 1; rpm = .12; brake = 0; roll = 0; pitch = 0; bounce = 0; bv = 0; hp = 100; quat = new THREE.Quaternion(); up = new THREE.Vector3(0, 1, 0); water = 0; fr = 1
+  x = 0; y = 0; z = 0; yaw = 0; vx = 0; vz = 0; vy = 0; w = 0; steer = 0; spin = 0; air = false; slip = 0; gear = 1; rpm = .12; brake = 0; roll = 0; pitch = 0; bounce = 0; bv = 0; hp = 100; quat = new THREE.Quaternion(); up = new THREE.Vector3(0, 1, 0); private lean = new THREE.Vector3(0, 1, 0); /** the body above (+) or below where the ground would have it: the springs even out what the wheels run over */ lift = 0; private sy = 0; private sv = 0; water = 0; fr = 1
   constructor(readonly model: string, readonly info: ModelInfo, readonly spec: Spec) {}
   get speed() { return this.vx * Math.sin(this.yaw) + this.vz * Math.cos(this.yaw) }
-  place(w: World, x: number, z: number, yaw: number, y = 1e9) { this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.w = 0; this.y = w.groundAt(x, z, y); this.orient(w, 1) }
+  place(w: World, x: number, z: number, yaw: number, y = 1e9) { this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.vy = this.w = 0; this.y = this.sy = w.groundAt(x, z, y); this.sv = this.lift = 0; this.orient(w, 1) }
   /** Align to the ground plane under the wheels + body roll/pitch. */
   orient(w: World, dt: number) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), a = this.info.a, b = this.info.b, t = this.info.w * .42, h = (f: number, l: number) => w.groundAt(this.x + s * f + c * l, this.z + c * f - s * l, this.y + .6)
-    if (!this.air) { const f = (h(a, t) + h(a, -t)) / 2, r = (h(-b, t) + h(-b, -t)) / 2, L = (h(a, t) + h(-b, t)) / 2, R = (h(a, -t) + h(-b, -t)) / 2; Fw.set(s * (a + b), clamp(f - r, -1.6, 1.6), c * (a + b)); Lf.set(c * 2 * t, this.spec.two ? 0 : clamp(L - R, -.7, .7), -s * 2 * t); N.crossVectors(Fw, Lf).normalize(); this.up.lerp(N, 1 - Math.exp(-14 * dt)).normalize() }
+    if (!this.air) { const f = (h(a, t) + h(a, -t)) / 2, r = (h(-b, t) + h(-b, -t)) / 2, L = (h(a, t) + h(-b, t)) / 2, R = (h(a, -t) + h(-b, -t)) / 2; Fw.set(s * (a + b), clamp(f - r, -1.6, 1.6), c * (a + b)); Lf.set(c * 2 * t, this.spec.two ? 0 : clamp(L - R, -.7, .7), -s * 2 * t); N.crossVectors(Fw, Lf).normalize(); const k = 1 - Math.exp(-16 * dt); this.lean.lerp(N, k).normalize(); this.up.lerp(this.lean, k).normalize() }
     Fw.set(s, 0, c); Fw.addScaledVector(this.up, -Fw.dot(this.up)).normalize(); Lf.crossVectors(this.up, Fw); Mx.makeBasis(Lf, this.up, Fw); this.quat.setFromRotationMatrix(Mx); this.quat.multiply(Q1.setFromEuler(E1.set(this.pitch, 0, this.roll, 'YXZ')))
   }
   step(dt: number, u: Controls, w: World) {
@@ -41,6 +41,7 @@ export class Body {
     const vf = this.speed, ax = (vf - v0) / Math.max(dt, 1e-3), lat = this.w * vf; this.slip = damp(this.slip, slip, 12, dt); this.spin += vf * dt; this.brake = !u.throttle && u.hand || (u.throttle < 0 && vf > .5) || (u.throttle > 0 && vf < -.8) ? 1 : 0
     if (S.two) { this.roll = damp(this.roll, clamp(-lat / 9.81, -.75, .75), 7, dt); this.pitch = damp(this.pitch, clamp(-ax * .006, -.05, .1), 6, dt) } else { this.roll = damp(this.roll, clamp(lat * .0085, -.085, .085), 7, dt); this.pitch = damp(this.pitch, clamp(-ax * .0055, -.045, .055), 7, dt) }
     this.bv += (-this.bounce * 190 - this.bv * 13) * dt; this.bounce = clamp(this.bounce + this.bv * dt, -.12, .1)
+    { this.sy += this.sv * dt; const e = this.y - this.sy; this.sv += e * 110 * dt; this.sy = clamp(this.sy + e * 17 * dt, this.y - .06, this.y + .09); this.lift = this.sy - this.y } // keeps level on a steady slope
     const r = Math.abs(vf) / S.vmax, G = [0, .18, .34, .52, .74, 1.01]; let gr = 1; while (gr < 5 && r > G[gr]) gr++; this.gear = vf < -.5 ? -1 : gr; const f = (r - G[gr - 1]) / (G[gr] - G[gr - 1]); this.rpm = damp(this.rpm, clamp(.18 + f * .72 + Math.max(0, u.throttle) * .1, .12, 1), 9, dt); this.orient(w, dt)
   }
   land = 0; lastVy = 0; wetK = 0

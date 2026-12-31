@@ -28,7 +28,7 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | Left / right click | Punch / kick |
 | T, R, H, G | Taxi work, radio, horn, siren |
 | M | City map: pick any spot to go there or get directions |
-| C, V, Esc | Camera, look back, pause |
+| C, V, Esc | Camera, look back, pause (at the wheel the camera stays behind the car; view, zoom and map settings are kept) |
 | N | Small map (stroll mode) |
 
 On a touch screen: left thumb to walk or steer (push far forward to run), drag on the right to look, pinch to zoom, and buttons for everything else; the line that says what can be done here is a button too.

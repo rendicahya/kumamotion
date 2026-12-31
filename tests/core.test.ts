@@ -1,5 +1,5 @@
 import { SEASONS, daylight, season } from '../src/core/season'
-import { suggest } from '../src/core/settings'
+import { complete, suggest } from '../src/core/settings'
 import { describe, expect, it } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
 import { Body, SPECS, carVsCar } from '../src/sim/carphys'
@@ -22,6 +22,16 @@ describe('vehicle physics', () => {
     const y = b.yaw; drive(b, 1, .3, 1); expect(b.yaw - y).toBeGreaterThan(.1); expect(Number.isFinite(b.x + b.z)).toBe(true); drive(b, 9, -1, 0); drive(b, 3, 0, 0, true); expect(Math.abs(b.speed)).toBeLessThan(.3) })
   it('does not spin out at full lock without the handbrake', () => { const b = new Body('ae86', info, SPECS.ae86); b.place(flat, 0, 0, 0); drive(b, 4, 1, 0); for (let i = 0; i < 180; i++) { b.step(1 / 60, { throttle: .5, steer: 1, hand: false }, flat); const side = Math.abs(b.vx * Math.cos(b.yaw) - b.vz * Math.sin(b.yaw)); expect(side).toBeLessThan(Math.abs(b.speed) * .6 + .5) } })
   it('separates overlapping cars and conserves momentum', () => { const a = new Body('hatch', info, SPECS.hatch), b = new Body('hatch', info, SPECS.hatch); a.place(flat, 0, 0, 0); b.place(flat, 0, 4, 0); a.vz = 10; const i = carVsCar(a, b)!; expect(i.v).toBeGreaterThan(5); expect(a.vz + b.vz).toBeCloseTo(10, 5); expect(b.vz).toBeGreaterThan(a.vz) })
+})
+describe('suspension', () => {
+  it('evens out small bumps, keeps to a steady slope, and never leaves the ground for good', () => {
+    const run = (h: (z: number) => number) => { const w = { ...flat, groundAt: (_: number, z: number) => h(z) } as unknown as World, b = new Body('hatch', info, SPECS.hatch); b.place(w, 0, 0, 0); b.vz = 14; let g = 0, c = 0, n = 0, off = 0; const Y: number[] = [], S: number[] = []; for (let i = 0; i < 240; i++) { b.step(1 / 60, { throttle: .5, steer: 0, hand: false }, w); Y.push(b.y); S.push(b.y + b.lift); if (i > 60) { off = Math.max(off, Math.abs(b.lift)); const j = Y.length - 1; g += Math.abs(Y[j] - 2 * Y[j - 1] + Y[j - 2]); c += Math.abs(S[j] - 2 * S[j - 1] + S[j - 2]); n++ } } return { ground: g / n, body: c / n, off } }
+    const rough = run(z => Math.round(Math.sin(z * 1.9) * 1.4) / 100); expect(rough.body).toBeLessThan(rough.ground * .4); expect(rough.off).toBeLessThanOrEqual(.09); expect(run(z => z * .06).off).toBeLessThan(.004) })
+})
+describe('settings', () => {
+  it('keeps the camera and the map as they were left, and mends what makes no sense', () => {
+    const a = complete({ cams: { stroll: { view: 3, zoom: 1.2 }, story: { view: 1, zoom: .7 }, car: { view: 2, zoom: 1.5 } }, scope: 2, map: { mini: true, zoom: 2.4, bikes: false } }); expect(complete(JSON.parse(JSON.stringify(a)))).toEqual(a); expect(a.cams.car).toEqual({ view: 2, zoom: 1.5 }); expect(a.map).toEqual({ mini: true, zoom: 2.4, bikes: false })
+    const b = complete({ sens: 2, cams: { car: { view: 9, zoom: NaN } }, map: null } as never); expect(b.sens).toBe(2); expect(b.cams.car).toEqual({ view: 0, zoom: 1 }); expect(b.cams.stroll.view).toBe(0); expect(b.map).toEqual({ mini: false, zoom: 1.1, bikes: true }); expect(complete(null).cams).not.toBe(complete(null).cams) })
 })
 describe('seasons', () => {
   it('gives long summer days and short winter ones', () => {

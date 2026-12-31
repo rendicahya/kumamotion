@@ -104,8 +104,10 @@ export class LineBus extends Tram {
   ride(dt: number, heading: number, m: number) {
     let sp = 0; if (this.sat >= 0) { const s = SEATS[this.sat]; if (m > .4) { this.sat = -1; this.px = Math.abs(s.x) < .3 ? s.x : Math.sign(s.x) * .16; this.pz = s.z > -4 ? s.z + .05 : -3.9 } else { this.px = s.x; this.pz = s.z + .07; this.face = dampAngle(this.face, 0, 10, dt) } }
     if (this.sat < 0) { if (this.goal && m > .4 && this.goal.length !== 1) this.goal = null; if (this.goal) { const [x, z] = this.goal[0], dx = x - this.px, dz = z - this.pz, D = Math.hypot(dx, dz); sp = 1.35; if (D < .08) { this.goal.shift(); if (!this.goal.length) this.goal = null } else { this.px += dx / D * Math.min(D, sp * dt); this.pz += dz / D * Math.min(D, sp * dt); this.face = dampAngle(this.face, Math.atan2(dx, dz), 9, dt) } } else if (m > .12) { sp = 1.25 * m; const x = this.px + Math.sin(heading) * sp * dt, z = this.pz + Math.cos(heading) * sp * dt; if (canStand(x, z)) { this.px = x; this.pz = z } else if (canStand(this.px, z)) this.pz = z; else if (canStand(x, this.pz)) this.px = x; else if (Math.abs(this.px) > .02 && canStand(this.px - Math.sign(this.px) * sp * dt, z)) { this.px -= Math.sign(this.px) * sp * dt } this.face = dampAngle(this.face, heading, 10, dt) } }
-    const o = this.out(this.px, this.sat >= 0 ? SEATS[this.sat].y : floorAt(this.pz), this.pz); return { x: o.x, y: o.y, z: o.z, yaw: wrapPi(this.face + this.yaw), walking: sp }
+    return { ...this.place(), walking: sp }
   }
+  /** Where the player is now, in the city. */
+  place() { const o = this.out(this.px, this.sat >= 0 ? SEATS[this.sat].y : floorAt(this.pz), this.pz); return { x: o.x, y: o.y, z: o.z, yaw: wrapPi(this.face + this.yaw) } }
 }
 export interface BusHooks { sfx(n: string, x: number, y: number, z: number, vol: number, rate?: number): void; say(s: Say): void }
 export class BusLine {
