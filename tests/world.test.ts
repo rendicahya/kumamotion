@@ -46,6 +46,9 @@ describe('audible pedestrian signals', () => {
     expect(Math.abs(hz(k, .005, .1) - 1109)).toBeLessThan(15); expect(Math.abs(hz(k, .4, .58) - 889)).toBeLessThan(10); expect(chirp(0)).toBe(2350); expect(chirp(.165)).toBeLessThan(1520); for (const b of ['piyo', 'piyopiyo', 'kakko', 'kakakko'] as const) expect(Math.max(...synthBell(b, sr))).toBeLessThanOrEqual(1.05)
   })
 })
+describe('the lantern nights', () => {
+  it('burn from six to ten in the evening, in autumn', async () => { const { CLOSE, OPEN, STAND } = await import('../src/world/mizuakari'), { PLACES, TOURS } = await import('../src/game/places'); const p = PLACES.find(q => q.id === 'mizuakari')!, T = TOURS.find(q => q.id === 'mizuakari')!; expect([OPEN, CLOSE]).toEqual([18, 22]); for (const o of [p, T]) { expect(o.season).toBe('autumn'); expect(o.hour!).toBeLessThan(OPEN); expect(o.hour!).toBeGreaterThan(OPEN - .3) } expect(Math.hypot(p.at[0] - STAND[0], p.at[1] - STAND[1])).toBeLessThan(5); for (const s of T.stops) { const [x, z] = typeof s === 'string' ? PLACES.find(q => q.id === s)!.at : s; expect(w.live(x, z, 20)).toBe(true); expect(w.waterAt(x, z)).toBeNull() } })
+})
 describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(w.live(s.at[0], s.at[1], 20)).toBe(true) }) })
 describe('files for the light settings', () => {
   it('has a half-size copy of every image they replace', async () => {

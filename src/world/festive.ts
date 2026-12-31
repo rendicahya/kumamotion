@@ -1,20 +1,22 @@
-// What is put up for one season only. Spring: paper lanterns along Miyuki-zaka and picnic sheets under the castle's cherries. Autumn: bamboo candle lanterns of the Mizuakari evenings along the Tsuboi river below the Nagabei wall and on Hanabata promenade.
+// What is put up for one season only. Spring: paper lanterns along Miyuki-zaka and picnic sheets under the castle's cherries. Autumn: the Mizuakari nights (mizuakari.ts).
 import * as THREE from 'three'
 import { season } from '../core/season'
 import { rng } from '../core/mathx'
+import type { QualityProfile } from '../core/settings'
 import { ranged } from '../gfx/range'
 import { Geo, L, meshOf, type RGB } from '../gfx/solid'
 import { SIGN, SignGeo, type CityMaterials } from './buildings'
 import type { Collider } from './collide'
 import type { World } from './data'
 import type { LampSpot } from './lightmap'
+import { CLOSE, OPEN, buildMizuakari, type Mizuakari } from './mizuakari'
 type P3 = [number, number, number]
 const GINKGO: [number, number] = [-59.6, -12.8]
 /** The great ginkgo in front of the Honmaru palace, which gave the castle its nickname. */
 export function prepareFestive(w: World): void { const T = w.j.trees; for (let i = T.length - 1; i >= 0; i--) if (Math.hypot(T[i][0] - GINKGO[0], T[i][1] - GINKGO[1]) < 10 || Math.hypot(T[i][0] + 72, T[i][1] - 281) < 7 /* keeps the view of the long wall open */) T.splice(i, 1); T.push([GINKGO[0], GINKGO[1], 1, 1.7]) }
-export interface Festive { group: THREE.Group; lamps: Record<string, LampSpot[]>; /** shows what belongs to the season */ dress(): void }
-export function buildFestive(w: World, col: Collider, mats: CityMaterials, decal: THREE.Material): Festive {
-  const group = new THREE.Group(), spring = new THREE.Group(), autumn = new THREE.Group(), R = rng(328), lamps: Record<string, LampSpot[]> = { springA: [], autumnA: [], autumnB: [] }; group.name = 'festive'; group.add(spring, autumn)
+export interface Festive { group: THREE.Group; lamps: Record<string, LampSpot[]>; /** shows what belongs to the season */ dress(): void; /** follows the clock; true when other lamps burn than before */ update(hour: number, px: number): boolean; /** whether the lamps of this set of the light map burn */ lit(key: string): boolean; /** a festival evening, from shortly before the lighting to its end */ on(hour: number): boolean; stand: Mizuakari['stand'] }
+export function buildFestive(w: World, col: Collider, mats: CityMaterials, decal: THREE.Material, q: QualityProfile): Festive {
+  const group = new THREE.Group(), spring = new THREE.Group(), autumn = new THREE.Group(), R = rng(328), lamps: Record<string, LampSpot[]> = { springA: [] }; group.name = 'festive'; group.add(spring, autumn)
   const put = (into: THREE.Group, q: Geo | SignGeo, m: THREE.Material, r: number, cast = true) => { const o = meshOf(q.build(), m, cast); if (o) into.add(ranged(o, r)) }, H = (x: number, z: number) => w.groundAt(x, z), free = (x: number, z: number, r: number) => col.free(x, z, r, H(x, z), 1.6)
   // ================================================================ lanterns on both sides of Miyuki-zaka, lights at the feet of the cherries
   { const g = new Geo(), s = new SignGeo(), WOOD: RGB = [.36, .22, .14], near = (p: { nearest(x: number, z: number): { d: number } }) => p.nearest(-257, 213).d, i = w.paths.reduce((b, p, k) => p.length > 120 && near(p) < near(w.paths[b]) ? k : b, 0), e = w.j.edges[i], p = w.paths[i]
@@ -36,16 +38,7 @@ export function buildFestive(w: World, col: Collider, mats: CityMaterials, decal
       lay(.9, 1.35, .3, .2, .15, [.75, .76, .78]); lay(.9, 1.35, .05, .21, .16, [.15, .3, .6], .3); for (let i = 0; i < n * 2; i++) { const p = P(-hx - .2, -1.1 + i * .16 + (i & 1 ? -.05 : 0)); g.box(p[0], H(p[0], p[1]) + .01, p[1], .13, .07, .045, r + (R() - .5) * .2, ([[.12, .12, .13], [.8, .8, .78], [.4, .25, .16], [.6, .15, .2], [.2, .25, .4]] as RGB[])[(i >> 1) % 5], L.plain) }
       break } }
     put(spring, d, decal, 200, false); put(spring, g, mats.solid, 70) }
-  // ================================================================ Mizuakari: cut bamboo with a candle inside, in drifts along the water; small lights afloat on the river
-  { const chunks = new Map<string, Geo>(), at = (x: number, z: number) => { const k = `${Math.floor(x / 60)},${Math.floor(z / 60)}`; let c = chunks.get(k); if (!c) chunks.set(k, c = new Geo()); return c }, clear = (x: number, z: number) => w.waterAt(x, z) === null && w.carriage(x, z) < -.4 && free(x, z, .2)
-    const tube = (x: number, z: number, h: number, r: number) => { const g = at(x, z), y = H(x, z), v = .8 + R() * .35, c: RGB = [.42 * v, .55 * v, .22 * v]; g.cyl(x, y - .05, z, r, r * .97, h * .45, 9, c, L.paint, false); g.cyl(x, y + h * .45 - .05, z, r * 1.06, r * 1.06, .02, 9, [c[0] * .7, c[1] * .7, c[2] * .7], L.paint, false); g.cyl(x, y + h * .45 - .03, z, r * .97, r * .96, h * .55, 9, [1, .5, .13], L.glow, false); g.cyl(x, y + h - .09, z, r, r, .07, 9, c, L.paint, false); g.cyl(x, y + h - .12, z, r * .9, r * .2, .015, 9, [1, .72, .3], L.glow) }
-    const drift = (x: number, z: number, n: number, key: string) => { let ok = 0; for (let i = 0; i < n; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * .75, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d; if (!clear(X, Z)) continue; tube(X, Z, .26 + R() * (d < .4 ? .75 : .35), .045 + R() * .025); ok++ } if (ok) lamps[key].push({ x, z, r: 5.5, c: [1, .58, .2], i: .62 }) }
-    const A = [-14, 262], B = [-226, 342], len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uz = (B[1] - A[1]) / len, nx = -uz, nz = ux // n points towards the river
-    for (let d = 0; d < len; d += 2.3) { const X = A[0] + ux * d, Z = A[1] + uz * d; let a = -1, b = -1; for (let q = 0; q < 75; q += .5) { const wet = w.waterAt(X + nx * q, Z + nz * q) !== null; if (wet && a < 0) a = q; if (!wet && a >= 0) { b = q; break } } if (a < 0 || b < 0) continue
-      for (const [q, dir] of [[a, -1], [b, 1]]) for (let o = 1.2; o < 9; o += .4) { const x = X + nx * (q + dir * o), z = Z + nz * (q + dir * o); if (w.normalAt(x, z).y < .955 || !clear(x, z)) continue; drift(x, z, 5 + (R() * 5 | 0), 'autumnA'); if (dir > 0 && w.normalAt(x + nx * 4, z + nz * 4).y > .955) drift(x + nx * 4, z + nz * 4, 4, 'autumnA'); break }
-      for (let i = 0; i < 3; i++) { const q = a + 1.5 + R() * (b - a - 3), x = X + nx * q + (R() - .5) * 2, z = Z + nz * q + (R() - .5) * 2, y = w.waterAt(x, z); if (y === null) continue; const g = at(x, z), r = R() * 3; g.box(x, y - .02, z, .13, .04, .13, r, [.45, .32, .2], L.wood); g.box(x, y + .02, z, .095, .2, .095, r, [1, .52, .16], L.glow); if (i === 0) lamps.autumnA.push({ x, z, r: 4, c: [1, .6, .24], i: .4 }) } }
-    // Hanabata: rows on both sides of the promenade
-    for (let z = 632; z < 698; z += 2.1) for (const x of [-268.5, -238, -208.5]) if (clear(x, z)) drift(x + Math.sin(z * .21) * 1.2, z, 6, 'autumnB')
-    for (const c of chunks.values()) put(autumn, c, mats.solid, 260, false) }
-  const dress = () => { spring.visible = season.now === 'spring'; autumn.visible = season.now === 'autumn' }; dress(); return { group, lamps, dress }
+  const mizu = buildMizuakari(w, col, mats, q); autumn.add(mizu.group); Object.assign(lamps, mizu.lamps); let stage = 0
+  const now = (h: number) => season.now === 'autumn' && h > OPEN - .6 && h < CLOSE
+  return { group, lamps, dress() { spring.visible = season.now === 'spring'; autumn.visible = season.now === 'autumn' }, lit: k => k.startsWith(season.now) || stage > 0 && k.startsWith('candle' + stage), update(h, px) { const s = mizu.update(h, season.now === 'autumn', px), n = s !== stage; stage = s; return n }, on: now, stand: mizu.stand }
 }

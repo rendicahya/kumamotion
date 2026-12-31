@@ -82,7 +82,7 @@ if(wall>.01){ float al=dot(vWP,fT), old=.35+.9*fract(vF.y*13.7); if(ly==3.||ly==
  if(cdF<130.){ float s1=texture(fM,vec3(uv-vec2(0.,.22/vM.y),ly)).r, s2=texture(fM,vec3(uv-vec2(0.,.62/vM.y),ly)).r; dirt+=max(smoothstep(.3,.5,s1),.6*smoothstep(.3,.5,s2))*smoothstep(.45,.8,vn(vec2(al*9.,floor(vWP.y*.3)*7.)))*.7*(1.-smoothstep(90.,130.,cdF)); }
  dirt=min(dirt,1.); col=mix(col,col*vec3(.5,.48,.43),dirt*wall*.62*old);
  float ft=smoothstep(1.5,.0,hAG+.9*vn(vec2(al*2.1,1.))-.35); col=mix(col,col*vec3(.55,.55,.44),ft*wall*.6);
- if((ly==7.||ly==11.||ly==12.)&&cdF<45.){ vec2 kp=vec2(al,vWP.y)+.3*vec2(vn(vWP.yx*3.1),vn(vec2(al,vWP.y)*3.3+7.)); float kf=vn(kp*vec2(.55,.33)+vF.y*31.)*.65+vn(kp*1.3+3.)*.35; float ck=1.-smoothstep(.002,.007+fwidth(kf),abs(kf-.5)); col*=1.-.42*ck*wall*step(.45,old)*smoothstep(.45,.7,vn(kp*.21+vF.y*17.))*(1.-smoothstep(25.,45.,cdF)); }
+ if((ly==7.||ly==11.||ly==12.)&&cdF<45.){ vec2 kp=vec2(al,vWP.y)+.3*vec2(vn(vWP.yx*3.1),vn(vec2(al,vWP.y)*3.3+7.)); float kf=(fract(vF.y*9.1)<.6?kp.x:kp.y)*.16+vF.y*31.+(vn(kp*vec2(.55,.33)+vF.y*31.)*.6+vn(kp*1.3+3.)*.22)*.24; float ck=1.-smoothstep(.0015,.005+fwidth(kf),abs(fract(kf)-.5)); col*=1.-.42*ck*wall*step(.45,old)*smoothstep(.45,.7,vn(kp*.21+vF.y*17.))*(1.-smoothstep(25.,45.,cdF)); }
  fR=min(1.,fR+.12*dirt*wall); }
 #endif
 if(glass>.01){ vec2 cu=vec2(uv.x,-uv.y)*2.; vec2 cell=floor(cu),f=fract(cu); vec2 sz=vM*.5; float seed=vF.y; float h=h21(cell+seed*17.3),h2=h21(cell*1.7+seed*31.1);
