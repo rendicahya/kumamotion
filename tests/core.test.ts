@@ -10,6 +10,8 @@ import { Weather } from '../src/sim/weather'
 import type { World } from '../src/world/data'
 import { Leaps, border } from '../src/core/mouse'
 import * as THREE from 'three'
+import { readFileSync } from 'node:fs'
+import { other } from '../src/core/release'
 import { splitWide, tiles } from '../src/gfx/split'
 const flat = { groundAt: () => 0, heightAt: () => 0, carriage: () => 3, road: () => 3, half: 1e6 } as unknown as World, info = { w: 1.7, h: 1.45, L: 4.2, wheels: [], wheelBase: 2.5, a: 1.25, b: 1.25 } as unknown as ModelInfo
 const drive = (b: Body, s: number, throttle: number, steer: number, hand = false) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle, steer, hand }, flat) }
@@ -50,6 +52,19 @@ describe('moving about', () => {
       const { p, cam, s, inp } = await rig(stroll); s.cams.stroll.view = view; if (model) { const b = new Body(model, info, SPECS[model]); b.place(flat, 0, 0, .7); p.car = { model, body: b } as never; p.mode = 'car'; p.follow() } cam.update(1 / 60, inp(), p); const yaw = cam.yaw, pitch = cam.pitch
       for (let i = 0; i < 30; i++) cam.update(1 / 60, inp({ lx: 40, ly: 25 }), p); if (!model) { expect(Math.abs(wrapPi(cam.yaw - yaw))).toBeGreaterThan(.1); continue } expect(cam.yaw).toBeCloseTo(.7); expect(cam.pitch).toBeCloseTo(pitch)
       p.car!.body.yaw = 1.5; p.follow(); for (let i = 0; i < 90; i++) cam.update(1 / 60, inp({ lx: -40 }), p); expect(cam.yaw).toBeCloseTo(1.5, 2) } })
+})
+describe('playing without a connection', () => {
+  const home = 'https://x.io/kumamotion/', wait = (n: number) => new Promise<void>(r => setTimeout(r, n))
+  /** The service worker with a store and a network of its own. */
+  const worker = (net: (url: string) => Promise<unknown>, store: Record<string, string>) => {
+    const on: Record<string, (e: object) => void> = {}, C = { match: async (k: string | { url: string }) => { const u = typeof k === 'string' ? k : k.url; return u in store ? { ok: true, from: store[u] } : undefined }, keys: async () => Object.keys(store).map(url => ({ url })) }
+    new Function('addEventListener', 'registration', 'location', 'caches', 'fetch', 'skipWaiting', 'clients', readFileSync('public/sw.js', 'utf8').replace('PATIENCE = 6000', 'PATIENCE = 30'))((n: string, f: (e: object) => void) => { on[n] = f }, { scope: home }, { origin: 'https://x.io' }, { open: async () => C }, (r: string | { url: string }) => net(typeof r === 'string' ? r : r.url), () => {}, {})
+    return async (url: string, mode = 'navigate') => { let a: Promise<{ from: string }> | undefined; on.fetch({ request: { url: new URL(url, home).href, method: 'GET', mode }, respondWith: (p: Promise<{ from: string }>) => { a = p } }); return a ? (await a).from : 'untouched' } }
+  const kept = { [home + '?go=index-A']: 'copy', [home + 'assets/index-A.js']: 'script' }, up = async () => ({ ok: true, from: 'network' }), down = async () => { throw new Error('offline') }
+  it('opens the newest release, and the copy when there is no answer, a bad one or a late one', async () => {
+    expect(await worker(up, kept)('')).toBe('network'); expect(await worker(down, kept)('')).toBe('copy'); expect(await worker(down, kept)('?new=5#x')).toBe('copy'); expect(await worker(async () => ({ ok: false, from: 'error' }), kept)('')).toBe('copy'); expect(await worker(async () => { await wait(200); return { ok: true, from: 'network' } }, kept)('')).toBe('copy'); await expect(worker(down, {})('')).rejects.toThrow('offline') })
+  it('stays on the release the game was started with, and leaves everything else alone', async () => { const w = worker(up, kept); expect(await w('?go=index-A')).toBe('copy'); expect(await w('assets/index-A.js', 'no-cors')).toBe('script'); expect(await w('assets/index-B.js', 'no-cors')).toBe('network'); expect(await w('version.txt?at=1', 'cors')).toBe('untouched'); expect(await w('data/world.bin', 'cors')).toBe('untouched') })
+  it('knows a newer release from no news', () => { expect(other('index-B\n', 'index-A')).toBe(true); expect(other('index-A\n', 'index-A')).toBe(false); for (const s of ['', '<!doctype html>', 'Sign in to the hotel network']) expect(other(s, 'index-A')).toBe(false) })
 })
 describe('settings', () => {
   it('keeps the camera and the map as they were left, and mends what makes no sense', () => {

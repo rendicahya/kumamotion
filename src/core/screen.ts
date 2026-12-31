@@ -17,15 +17,15 @@ function measure() {
 if (dom) { measure(); addEventListener('resize', measure); addEventListener('orientationchange', () => { measure(); for (const t of [120, 350, 800]) setTimeout(measure, t) /* some phones report the new size only a moment later */ }) }
 type FsElement = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
 type FsDocument = Document & { webkitFullscreenElement?: Element | null }
-const standalone = () => matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone
+export const standalone = () => matchMedia('(display-mode: fullscreen),(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone
 export const isFull = () => !!(document.fullscreenElement ?? (document as FsDocument).webkitFullscreenElement)
 /** iPhones only allow videos to fill the screen; there the game has to be opened from the home screen instead. */
 export const canFull = () => { const e = root as FsElement; return !!(e.requestFullscreen ?? e.webkitRequestFullscreen) }
 type Offer = Event & { prompt(): Promise<{ outcome: string }> }
 const win = (dom ? window : {}) as { installOffer?: Offer | null; earlyTap?: () => void }
 if (win.earlyTap) document.removeEventListener('touchend', win.earlyTap) // from here on goFull does it
-/** The browser offers to install the game. Opened from its own icon it fills the screen in landscape at once, without a tap. */
-export const canInstall = () => touch.on && !!win.installOffer && !standalone()
+/** The browser offers to install the game. Opened from its own icon it has a window of its own; on a phone it fills the screen in landscape at once, without a tap. */
+export const canInstall = () => !!win.installOffer && !standalone()
 export async function install() { const o = win.installOffer; if (!o) return; win.installOffer = null; try { await o.prompt() } catch { /* the offer has expired */ } }
 export const onInstallable = (f: () => void) => { for (const n of ['installoffer', 'appinstalled']) addEventListener(n, () => { if (n === 'appinstalled') win.installOffer = null; f() }) }
 export const needsHomeScreen = () => touch.on && !canFull() && !standalone()

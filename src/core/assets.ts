@@ -32,12 +32,20 @@ async function get(url: string): Promise<Blob> {
 }
 const pending = new Map<string, Promise<Blob>>()
 const pull = (url: string) => { let p = pending.get(url); if (!p) { p = get(url); p.catch(() => pending.delete(url)); pending.set(url, p) } return p }
-/** Files that the chosen graphics setting has no use for. */
-export const unused = (half: boolean, lite: boolean, part: boolean) => [/* only for whoever goes there */ 'data/tsujun.bin', 'tex/tsujun.webp', 'tex/tsujun_m.webp', 'tex/tsujun_f.webp', ...(half && !part ? ['lite/map.webp'] : []), ...(half ? ['tex/inside.webp', 'data/splatA.webp', 'data/ortho.webp', 'tex/mat_a.webp', 'tex/shop_a.webp', 'tex/avatars.webp'] : Object.keys(LIST).filter(u => u.startsWith('lite/'))), ...(lite ? ['tex/signs.webp', 'tex/mall.webp', 'tex/veh.webp', 'tex/mat_n.webp', 'tex/fac_n.webp'] : half ? ['lite/signs.webp', 'lite/mall.webp', 'lite/veh.webp'] : [])]
+/** The Tsūjun valley: fetched when someone goes there, or quietly once the game runs. */
+const AFAR = ['data/tsujun.bin', 'tex/tsujun.webp', 'tex/tsujun_m.webp', 'tex/tsujun_f.webp']
+/** Files that the chosen graphics setting has no use for, or not yet. */
+export const unused = (half: boolean, lite: boolean, part: boolean) => [...AFAR, ...(half && !part ? ['lite/map.webp'] : []), ...(half ? ['tex/inside.webp', 'data/splatA.webp', 'data/ortho.webp', 'tex/mat_a.webp', 'tex/shop_a.webp', 'tex/avatars.webp'] : Object.keys(LIST).filter(u => u.startsWith('lite/'))), ...(lite ? ['tex/signs.webp', 'tex/mall.webp', 'tex/veh.webp', 'tex/mat_n.webp', 'tex/fac_n.webp'] : half ? ['lite/signs.webp', 'lite/mall.webp', 'lite/veh.webp'] : [])]
 /** Asks for every data file straight away, the ones the city is built from first, instead of one stage at a time. */
 export function prefetch(skip: string[] = []) { for (const u of skip) all -= LIST[u]?.[1] ?? 0; for (const u of ['data/world.bin', 'data/height.bin', 'data/water.bin', 'data/splatA.webp', 'lite/splatA.webp']) if (!skip.includes(u)) void pull(u); for (const u of Object.keys(LIST)) if (!skip.includes(u)) void pull(u) }
-/** Once the game runs: lets go of the raw files and drops stored ones that a newer release has replaced. */
-export async function tidy() { pending.clear(); const c = await shelf; if (!c) return; try { const keep = new Set(Object.keys(LIST).map(u => new URL(keyOf(u), location.href).href)); for (const k of await c.keys()) if (!keep.has(k.url)) await c.delete(k) } catch { /* nothing to tidy */ } }
+/** Lets go of the raw files once the game runs. */
+export const letGo = () => pending.clear()
+/** Fetches what is still missing for playing without a connection. */
+export async function rest() { const c = await shelf; if (c) for (const u of AFAR) try { if (!await c.match(keyOf(u))) await get(u) } catch { return } }
+/** Everything is stored that this graphics setting needs. */
+export async function stored(skip: string[]): Promise<boolean> { const c = await shelf; if (!c) return false; try { const has = new Set((await c.keys()).map(k => k.url)), no = new Set(skip.filter(u => !AFAR.includes(u))); return Object.keys(LIST).every(u => no.has(u) || has.has(new URL(keyOf(u), location.href).href)) } catch { return false } }
+/** Drops stored files that a newer release has replaced. */
+export async function tidy() { const c = await shelf; if (!c) return; try { const keep = new Set(Object.keys(LIST).map(u => new URL(keyOf(u), location.href).href)); for (const k of await c.keys()) if (!keep.has(k.url)) await c.delete(k) } catch { /* nothing to tidy */ } }
 export async function fetchBin(url: string): Promise<ArrayBuffer> {
   const b = await pull(url), h = new Uint8Array(await b.slice(0, 2).arrayBuffer())
   if (h[0] !== 0x1f || h[1] !== 0x8b) return b.arrayBuffer() // already decoded by the server

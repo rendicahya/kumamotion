@@ -1,6 +1,6 @@
 # KUMAMOTION · 熊本
 
-An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta, and north to the big riverside park in Tsuboi and the shops of Shimizu, and east across the river to Gakuen-ōdori in Ōe. You can walk the whole way. No server, no install.
+An open-world game in the browser, set in the real centre of Kumamoto, Japan: Tōrichō-suji, the Shimotōri, Kamitōri and Sunroad arcades, Kumamoto Castle, Sakuramachi and Shirakawa Park, and on past Fujisaki shrine and the Kokai market street to the Kurokami campus of Kumamoto University, the Shirakawa levee and the foot of Mt Tatsuta, and north to the big riverside park in Tsuboi and the shops of Shimizu, and east across the river to Gakuen-ōdori in Ōe. You can walk the whole way. No server; it can be installed, and then also opens without a connection.
 
 **Play: https://rendicahya.github.io/kumamotion/** (any current browser with WebGL 2, on a computer, phone or tablet; about 50 MB to load once, 29 MB on the lightest setting)
 
@@ -13,6 +13,7 @@ An open-world game in the browser, set in the real centre of Kumamoto, Japan: T�
 - **City life.** Traffic that keeps left and obeys the lights, trams you can ride, the two-car trains of the Kumamoto Electric Railway with their stations and level crossings, pedestrians who shop, wait, chat and open umbrellas in the rain, day and night, weather, radio.
 - **Stroll mode.** The first choice in the menu: see the city through your own eyes, with no missions or police. Pick a place, time of day, weather and season (cherry blossom at the castle, cicadas in summer, ginkgo gold, bare winter branches), visit the Mizuakari candle nights (every autumn evening from six to ten), take one of eighteen guided walks, sit on benches, ride the tram, the train or a bicycle, and read short notes about real places.
 - **Story mode.** Walk, cycle, ride or drive 14 vehicles; six story missions; taxi work; a 16-stop stamp rally of landmarks; a police system without guns.
+- **Offline.** Once the game has run, it opens without a connection, at the graphics setting it was played with. The menu has a button to install it (Chrome, Edge and other browsers that offer this). A running game asks every ten seconds whether a newer version is out and then shows a button; it never reloads by itself.
 - Indonesian and English interface. Keyboard and mouse, a gamepad, or on-screen controls: on a phone the game opens in landscape and fills the screen at the first tap. (iPhones only allow that for apps on the home screen: Share, Add to Home Screen.)
 
 Shops, brands, characters and story are fictional. Only public street and landmark names are real.
