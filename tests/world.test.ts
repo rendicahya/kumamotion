@@ -26,6 +26,14 @@ describe('road network', () => {
   })
   it('continues from every connected lane', () => { for (const d of net.dirs) if (d?.main) expect(net.out[d.to].length).toBeGreaterThan(0) })
 })
+describe('the shape of the streets', () => {
+  it('lays asphalt under every street, without gaps, and keeps the paint on it', async () => {
+    const { data, info } = await (await import('sharp')).default('public/data/splatA.webp', { limitInputPixels: false }).raw().toBuffer({ resolveWithObject: true }), P = w.j.s / 2, car = (x: number, z: number) => (data[(Math.floor((z - w.j.z0) / P) * info.width + Math.floor((x - w.j.x0) / P)) * 3] - 127.5) / 127.5 * 6
+    let all = 0, off = 0; w.j.edges.forEach((e, i) => { if (/foot|ped|service/.test(e.h) || e.cv) return; const p = w.paths[i]; for (let s = 1; s < p.length; s += 2) { const o = p.at(s); all++; if (car(o[0], o[1]) < .7) off++ } }); expect(off / all).toBeLessThan(.004)
+    for (const l of [...w.j.marks.dash, ...w.j.marks.center]) for (let i = 0; i < l.length; i += 2) expect(car(l[i], l[i + 1])).toBeGreaterThan(.6)
+  }, 30000)
+  it('leaves no water above a road bridge', () => { for (const b of w.bridges) if (!b.foot) b.pts.forEach(p => { const y = w.waterAt(p[0], p[1]); if (y !== null) expect(p[2] - y, b.name + p).toBeGreaterThan(.1) }) })
+})
 describe('signals', () => { it('never gives crossing phases green together', () => { for (let t = 0; t < 400; t++) { sig.update(.5); w.j.inter.forEach((q, i) => { if (!q.s) expect(sig.walk(i, 0) && sig.walk(i, 1)).toBe(false) }) } })
   it('stops every car while people cross the Kokai scramble in all directions', () => { const it = w.j.inter.findIndex(q => q.s), g = new Signals(w), seen = new Set<string>(); expect(it).toBeGreaterThanOrEqual(0); expect(new Set(w.j.signals.flatMap((s, i) => s.it === it ? [g.phaseOf[i]] : [])).size).toBe(2); for (let t = 0; t < 1000; t++) { g.update(.25); const m = g.man(it, 0), c = [g.state(it, 0), g.state(it, 1)]; seen.add(m + c.join('')); if (m !== 'r') expect(c).toEqual(['r', 'r']); expect(c.filter(q => q !== 'r').length).toBeLessThan(2) } for (const k of ['grr', 'frr', 'rgr', 'rrg']) expect(seen.has(k), k).toBe(true) }) })
 describe('getting across a junction', () => {

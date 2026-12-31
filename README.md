@@ -44,7 +44,7 @@ npm test           # also checks the shipped city data
 npm run build
 ```
 
-Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds the data pipeline that turns the sources below into `public/data` and `public/tex`, and the half-size copies for the lightest setting in `public/lite` (`node tools/9-lite.mjs`); it is not needed to run or build the game.
+Every push to `main` runs the checks and deploys to GitHub Pages. `tools/` holds the data pipeline that turns the sources below into `public/data` and `public/tex`, and the half-size copies for the lightest setting in `public/lite` (`node tools/9-lite.mjs`). `node tools/22-roads.mjs` runs last over the map data and makes the streets whole: lanes, kerbs, painted lines, slopes and the small bridges over streams. The pipeline is not needed to run or build the game.
 
 ## Data and licences
 
