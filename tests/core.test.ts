@@ -2,7 +2,7 @@ import { SEASONS, daylight, season } from '../src/core/season'
 import { DRINKS, DROP, TAKE, machineAt, onSale } from '../src/game/vending'
 import { SIP, sipAt } from '../src/gfx/crowd'
 import { complete, suggest } from '../src/core/settings'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
 import { Body, SPECS, carVsCar } from '../src/sim/carphys'
 import type { ModelInfo } from '../src/gfx/fleet'
@@ -29,6 +29,21 @@ describe('suspension', () => {
   it('evens out small bumps, keeps to a steady slope, and never leaves the ground for good', () => {
     const run = (h: (z: number) => number) => { const w = { ...flat, groundAt: (_: number, z: number) => h(z) } as unknown as World, b = new Body('hatch', info, SPECS.hatch); b.place(w, 0, 0, 0); b.vz = 14; let g = 0, c = 0, n = 0, off = 0; const Y: number[] = [], S: number[] = []; for (let i = 0; i < 240; i++) { b.step(1 / 60, { throttle: .5, steer: 0, hand: false }, w); Y.push(b.y); S.push(b.y + b.lift); if (i > 60) { off = Math.max(off, Math.abs(b.lift)); const j = Y.length - 1; g += Math.abs(Y[j] - 2 * Y[j - 1] + Y[j - 2]); c += Math.abs(S[j] - 2 * S[j - 1] + S[j - 2]); n++ } } return { ground: g / n, body: c / n, off } }
     const rough = run(z => Math.round(Math.sin(z * 1.9) * 1.4) / 100); expect(rough.body).toBeLessThan(rough.ground * .4); expect(rough.off).toBeLessThanOrEqual(.09); expect(run(z => z * .06).off).toBeLessThan(.004) })
+})
+describe('moving about', () => {
+  /** A bare player and camera, in the story or strolling. */
+  const rig = async (stroll: boolean) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false })); const { Cam, Player } = await import('../src/game/player'), clip = (name: string) => ({ name, dur: 1, loop: true, mate: [], speed: 1, air: 0, up: 0 }), clips = new Proxy({}, { get: (_, n) => clip(String(n)) })
+    const w = { ...flat, waterAt: () => null, normalAt: (_x: number, _z: number, n: THREE.Vector3) => n.set(0, 1, 0), belts: [], ceilings: [], keepIn: () => {} } as unknown as World, city = { near: () => [], parkNear: () => [] }, col = { resolve: () => {}, ray: () => null }
+    const p = new Player(w, col as never, city as never, { list: [] } as never, { names: [], clips, hipHeight: () => 1, hipAt: () => 0 } as never, {} as never, { sfx() {}, shake() {} } as never); p.calm = stroll; const s = complete(null), cam = new Cam(new THREE.PerspectiveCamera(), s, w, col as never); cam.fp = stroll
+    const inp = (o: object = {}, ...held: string[]) => ({ enabled: true, mx: 0, my: 0, gas: 0, lx: 0, ly: 0, wheel: 0, is: (a: string) => held.includes(a), pressed: () => false, ...o }) as never; return { p, cam, s, inp } }
+  it('is as fast while strolling as in the story: walking, running and sprinting', async () => {
+    for (const [held, v] of [['walk', 1.4], ['', 3.15], ['sprint', 5.9]] as const) for (const stroll of [false, true]) { const { p, inp } = await rig(stroll); for (let i = 0; i < 120; i++) p.update(1 / 60, inp({ my: 1 }, held), 0); expect(Math.hypot(p.vx, p.vz)).toBeCloseTo(v, 1) } })
+  it('turns the view with the mouse on foot, and with the vehicle on a bicycle or in a car', async () => {
+    for (const stroll of [false, true]) for (const view of [0, 1]) for (const model of ['', 'bicycle', 'hatch'] as const) { if (stroll && model === 'hatch') continue
+      const { p, cam, s, inp } = await rig(stroll); s.cams.stroll.view = view; if (model) { const b = new Body(model, info, SPECS[model]); b.place(flat, 0, 0, .7); p.car = { model, body: b } as never; p.mode = 'car'; p.follow() } cam.update(1 / 60, inp(), p); const yaw = cam.yaw, pitch = cam.pitch
+      for (let i = 0; i < 30; i++) cam.update(1 / 60, inp({ lx: 40, ly: 25 }), p); if (!model) { expect(Math.abs(wrapPi(cam.yaw - yaw))).toBeGreaterThan(.1); continue } expect(cam.yaw).toBeCloseTo(.7); expect(cam.pitch).toBeCloseTo(pitch)
+      p.car!.body.yaw = 1.5; p.follow(); for (let i = 0; i < 90; i++) cam.update(1 / 60, inp({ lx: -40 }), p); expect(cam.yaw).toBeCloseTo(1.5, 2) } })
 })
 describe('settings', () => {
   it('keeps the camera and the map as they were left, and mends what makes no sense', () => {
