@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 const list: { m: THREE.Mesh; r: number; x: number; z: number; R: number; far?: boolean }[] = []
 /** `far`: the other way round, a plain stand-in that is only seen from beyond r. */
-export function ranged<T extends THREE.Mesh>(m: T, r: number, far = false, as?: { x: number; z: number; R: number }): T { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere!; list.push({ m, r, x: as?.x ?? s.center.x, z: as?.z ?? s.center.z, R: as?.R ?? s.radius, far }); return m }
+export function ranged<T extends THREE.Mesh>(m: T, r: number, far = false, as?: { x: number; z: number; R: number }): T { m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere(); const s = m.geometry.boundingSphere!; m.userData.ranged = true; list.push({ m, r, x: as?.x ?? s.center.x, z: as?.z ?? s.center.z, R: as?.R ?? s.radius, far }); return m }
 /** Detail that is only seen close by: made when the camera comes near and let go of behind it, so that the city's worth of it never has to be held at once. */
 interface Near { x: number; z: number; R: number; r: number; into: THREE.Group; make: () => THREE.Mesh | null; m: THREE.Mesh | null; empty?: boolean }
 const near: Near[] = [], was = new THREE.Vector3(1e9, 0, 0)

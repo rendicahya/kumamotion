@@ -88,7 +88,7 @@ export class Trees {
   constructor(private w: World, private q: QualityProfile, private wild = false) {
     this.group.name = 'trees'; const T = w.j.trees; for (const t of T) if (t[2] !== 3 && t[2] !== 1 && t[0] > -520 && t[0] < 90 && t[1] > -140 && t[1] < 470 && Math.abs(Math.sin(t[0] * 12.9 + t[1] * 78.2) * 43758.5) % 1 < (t[2] ? .75 : .42)) { t[2] = 3; t[3] = Math.min(1.5, t[3] * 1.35) } // the castle grounds are planted with hundreds of cherries
     const R = rng(99), sh = shapes(wild), cnt = sh.map(() => 0); for (const t of T) cnt[t[2]]++
-    const leafM = this.leafM = stdMat({ map: leafAtlas(wild), alphaTest: .36, side: THREE.DoubleSide, roughness: .75 }, {
+    const leafM = this.leafM = stdMat({ map: leafAtlas(wild), alphaTest: .36, side: THREE.DoubleSide, roughness: .75, alphaToCoverage: q.msaa > 0 }, {
       key: 'leaf', wet: .3, lamp: .55, vPars: 'attribute vec2 aD; varying vec2 vD;', vBegin: `vD=aD; #ifdef USE_INSTANCING
  vec3 iw=instanceMatrix[3].xyz; float sw=sin(uTime*1.3+iw.x*.31+iw.z*.17)*.6+sin(uTime*2.9+position.x*1.7+position.y+iw.x)*.4; transformed.xz+=uWind*sw*.035*max(0.,position.y-2.)*.35;
 #endif`.replace('vD=aD; #ifdef', 'vD=aD;\n#ifdef'), fPars: 'varying vec2 vD;', color: 'diffuseColor.rgb*=mix(.5,1.16,vD.x)*mix(vec3(.84,.9,.86),vec3(1.16,1.08,.98),vD.y); snowK=vD.x*mix(.6,.86,smoothstep(.02,.13,diffuseColor.g)); snowP=vMapUv*vec2(9.,13.)+vD.y*7.;',

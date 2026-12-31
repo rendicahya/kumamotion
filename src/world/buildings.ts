@@ -79,20 +79,28 @@ if(glass>.01){ vec2 cu=vec2(uv.x,-uv.y)*2.; vec2 cell=floor(cu),f=fract(cu); vec
  vec3 rd=vec3(dot(V,fT)/sz.x,V.y/sz.y,max(-dot(V,N0),.05)/(3.2+3.*h2)); vec3 tt=vec3((rd.x>0.?1.-f.x:f.x)/max(abs(rd.x),1e-4),(rd.y>0.?1.-f.y:f.y)/max(abs(rd.y),1e-4),1./rd.z); float tm=min(tt.x,min(tt.y,tt.z)); vec3 hp=vec3(f,0.)+rd*tm;
  vec3 wc=mix(vec3(.62,.58,.5),vec3(.5,.55,.6),h2)*(.7+.5*h); vec3 rc; if(tm==tt.y) rc=rd.y>0.?vec3(.75):vec3(.28,.22,.17); else if(tm==tt.z){ rc=wc; float fu=step(hp.y,.32+.25*h21(vec2(floor(hp.x*4.),h*50.))); rc=mix(rc,vec3(.2,.17,.14)*(.5+h21(vec2(floor(hp.x*4.),h2*90.))*1.4),fu); } else rc=wc*.82;
  float use=vF.z; float pl=use<.5?uLit:use<1.5?min(1.,uLit*1.1+.04):use<2.5?uLit*.6:uLit*.35; float lit=step(h,pl)*uNight; vec3 lc=use<.5?mix(vec3(1.,.72,.42),vec3(.95,.93,.85),step(.62,h2)):mix(vec3(.86,.95,1.),vec3(1.,.9,.74),step(.7,h2));
- float cur=step(use<1.5&&use>.5?.72:.42,h21(cell*2.3+seed*7.)); vec3 cc=mix(vec3(.72,.7,.64),vec3(.6,.55,.5)*(.7+.6*vec3(h2,h,.5)),step(.7,h2))*(.86+.14*sin(f.x*90.));
- vec3 inside=mix(rc*(.35+.9*exp(-hp.z*1.4)),cc,cur); fE=inside*(lit*lc*mix(1.0,.55,cur)+uSkyAmb*.10+uSunCol*.012)*glass; col=mix(col,vec3(.02,.025,.028),glass); fR=mix(fR,.05,glass); fTn.xy=mix(fTn.xy,(vec2(h,h2)-.5)*.035,glass); }
+ float cur=step(use<1.5&&use>.5?.72:.42,h21(cell*2.3+seed*7.)); vec3 cc=mix(vec3(.72,.7,.64),vec3(.6,.55,.49)*(.62+.5*h)*mix(vec3(1.),vec3(1.06,.98,.9),h2),step(.7,h2))*(.86+.14*sin(f.x*90.));
+ vec3 inside=mix(rc*(.35+.9*exp(-hp.z*1.4)),cc,cur); fE=inside*(lit*lc*mix(.95,.42,cur)*(.38+.62*h21(cell*3.1+seed*5.))+uSkyAmb*.10+uSunCol*.012)*glass; col=mix(col,vec3(.02,.025,.028),glass); fR=mix(fR,.05,glass); fTn.xy=mix(fTn.xy,(vec2(h,h2)-.5)*.035,glass); }
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=fR;',
     normal: '{ float k=(1.-smoothstep(60.,160.,cdF)); vec3 wn=normalize(vWN+(fT*fTn.x+vec3(0.,1.,0.)*fTn.y)*k*1.1); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); metalnessFactor=0.; }',
     emissive: 'totalEmissiveRadiance+=fE;',
-    ao: /* glsl */`reflectedLight.indirectDiffuse*=mix(1.,mk.g,.8); if(fG>.01){ vec3 rv=reflect(V,normalize(vWN+(fT*fTn.x+vec3(0.,1.,0.)*fTn.y))); float bl=smoothstep(.5,.0,rv.y-.12+.25*vn(vec2(atan(rv.z,rv.x)*9.,vF.y*20.))); float fr=.09+.91*pow(1.-max(dot(-V,normalize(vWN)),0.),4.); vec3 sk=reflectedLight.indirectSpecular/max(.04,.045); reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,min(sk,vec3(3.))*fr*mix(1.,.28,bl),fG); reflectedLight.directSpecular*=1.+2.*fG; }`,
+    ao: /* glsl */`reflectedLight.indirectDiffuse*=mix(1.,mk.g,.8); if(fG>.01){ vec3 rv=reflect(V,normalize(vWN+(fT*fTn.x+vec3(0.,1.,0.)*fTn.y))); float bl=smoothstep(.5,.0,rv.y-.12+.25*vn(vec2(atan(rv.z,rv.x)*9.,vF.y*20.))); float fr=.09+.91*pow(1.-max(dot(-V,normalize(vWN)),0.),4.); vec3 sk=min(reflectedLight.indirectSpecular/max(.04,.045),vec3(3.))*mix(1.,.28,bl);
+#ifdef PROBE
+ { vec4 e=street(rv,.03); sk=mix(sk,e.rgb,e.a*.92); }
+#endif
+ reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,sk*fr,fG); reflectedLight.directSpecular*=1.+2.*fG; }`,
     wet: .5,
   })
   const shop = stdMat({ vertexColors: true, roughness: .6 }, {
     key: 'shop', uniforms: { sA_: { value: sa }, sM_: { value: sm }, ...LIT }, vPars: 'attribute vec4 aF; attribute vec2 aM; flat varying vec4 vF; varying vec2 vU; varying vec2 vM;', vBegin: 'vF=aF; vU=uv; vM=aM;',
     fPars: 'flat varying vec4 vF; varying vec2 vU; varying vec2 vM; uniform sampler2DArray sA_,sM_; vec3 sE; float sG;',
     color: /* glsl */`vec3 N0=normalize(vWN); vec3 fT=normalize(cross(vec3(0.,1.,0.),N0)); vec3 V=normalize(vWP-cameraPosition); float ly=floor(vF.x+.5); vec2 uv=vec2(vU.x,1.-vU.y); vec3 m=texture(sM_,vec3(uv,ly)).rgb; sG=smoothstep(.6,.9,m.r); vec2 o=vec2(dot(V,fT)/vM.x,-V.y/vM.y)/max(-dot(V,N0),.25)*.9; vec2 u2=clamp(uv+o,vec2(.01,.24),vec2(.99,.97)); vec3 m2=texture(sM_,vec3(u2,ly)).rgb; vec3 a=texture(sA_,vec3(uv,ly)).rgb; if(m2.r>.6) a=mix(a,texture(sA_,vec3(u2,ly)).rgb,sG*.75); vec3 tint=pow(diffuseColor.rgb,vec3(2.2)); a*=mix(tint,vec3(1.),max(sG,step(.05,m.g))); float open=vF.z; sE=a*m.g*mix(.38,1.5,uNight)*mix(1.,open,.8); diffuseColor.rgb=a*mix(1.,.45,sG);`,
-    rough: 'roughnessFactor=mix(.72,.07,sG);', normal: 'metalnessFactor=0.;', emissive: 'totalEmissiveRadiance+=sE;', ao: 'reflectedLight.indirectSpecular*=mix(1.,2.2,sG)*smoothstep(-.2,.6,reflect(V,normalize(vWN)).y+.25);', wet: .3,
+    rough: 'roughnessFactor=mix(.72,.07,sG);', normal: 'metalnessFactor=0.;', emissive: 'totalEmissiveRadiance+=sE;', ao: `{ vec3 rv=reflect(V,normalize(vWN)); reflectedLight.indirectSpecular*=mix(1.,2.2,sG)*smoothstep(-.2,.6,rv.y+.25);
+#ifdef PROBE
+ vec4 e=street(rv,.02); reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,e.rgb*(.05+.95*pow(1.-max(dot(-V,normalize(vWN)),0.),4.)),e.a*sG);
+#endif
+ }`, wet: .3,
   })
   const sign = signMaterial(st)
   return { facade, shop, sign, solid }

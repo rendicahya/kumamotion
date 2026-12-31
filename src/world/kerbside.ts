@@ -6,6 +6,7 @@ import { Geo, L, meshOf, type RGB } from '../gfx/solid'
 import { SIGN, SignGeo, type CityMaterials } from './buildings'
 import type { Collider } from './collide'
 import type { World } from './data'
+import { hedgeRow, type P2 } from './face'
 type P3 = [number, number, number]
 const CELL = 96, DRV = /^(trunk|primary|secondary|tertiary|unclassified|residential)/
 /** Round or square plate cut from the sign atlas. */
@@ -30,16 +31,20 @@ export function buildKerbside(w: World, col: Collider, mats: CityMaterials, stop
     if (e.sw >= 1.7) for (const side of [1, -1]) {
       const strip = e.sw >= 3 && (big ? h < .75 : h < .4), pipe = !strip && h < (big ? .95 : .72); if (!strip && !pipe) continue
       const half = side > 0 ? e.cl : e.cr, off = side * (half + (strip ? .62 : .3)), st = 2, n = Math.floor((p.length - 4) / st), tone: RGB = h * 10 % 1 < .5 ? [.86, .87, .86] : [.33, .25, .2], gone = Math.floor(hash(ei, side) * 9)
-      let prev: P3 | null = null
+      let prev: P3 | null = null, row: { p: P3; nx: number; nz: number }[] = []
+      // a planted strip is laid once its whole length is known: a kerb all round, soil, and one hedge in it. Stumps are left out.
+      const plant = () => { const l = row; row = []; if (l.length < 3) return; const kerb: RGB = [.62, .61, .58], P = (i: number, o: number, u: number): P3 => { const q = l[i]; return [q.p[0] + q.nx * o, q.p[1] + u, q.p[2] + q.nz * o] }, tone0 = hash(l.length + ei, side), leaf: RGB = [.17 + tone0 * .06, .27 + hash(ei, 5) * .06, .11], h0 = .5 + hash(ei, side + 9) * .14
+        for (let i = 1; i < l.length; i++) { const g = at(l[i].p[0], l[i].p[2]); for (const s of [1, -1]) { const a = s > 0 ? i : i - 1, b = s > 0 ? i - 1 : i; g.quad(P(a, .42 * s, -.05), P(b, .42 * s, -.05), P(b, .42 * s, .13), P(a, .42 * s, .13), kerb, L.concrete); g.quad(P(a, .42 * s, .13), P(b, .42 * s, .13), P(b, .3 * s, .13), P(a, .3 * s, .13), kerb, L.concrete) } g.quad(P(i, .3, .115), P(i - 1, .3, .115), P(i - 1, -.3, .115), P(i, -.3, .115), [.27, .22, .17], L.gravel) }
+        const g = at(l[0].p[0], l[0].p[2]), e = l.length - 1; for (const [i, s] of [[0, -1], [e, 1]] as const) { const A = P(i, .42 * -s, -.05), B = P(i, .42 * s, -.05), up = (q: P3): P3 => [q[0], q[1] + .18, q[2]]; g.quad(B, A, up(A), up(B), kerb, L.concrete); g.quad(A, B, up(B), up(A), kerb, L.concrete) }
+        for (let i = 0; i < e; i += 24) { const part = l.slice(i, i + 25); if (part.length < 2) break; const a = part[0].p, b = part[1].p, c = part[part.length - 1].p, d = part[part.length - 2].p, inset = (p: P3, q: P3, k: number): P2 => [p[0] + (q[0] - p[0]) * k, p[2] + (q[2] - p[2]) * k], pts: P2[] = part.map(o => [o.p[0], o.p[2]]); if (!i) pts[0] = inset(a, b, .16); if (i + 24 >= e) pts[pts.length - 1] = inset(c, d, .16); hedgeRow(at(a[0], a[2]), pts, h0, .33, leaf, R, (x, z) => w.groundAt(x, z) + .02) }
+        for (let i = 1; i < l.length; i++) { const a = l[i - 1].p, b = l[i].p; col.addSeg({ ax: a[0], az: a[2], bx: b[0], bz: b[2], y0: Math.min(a[1], b[1]) - 1, y1: b[1] + .5 }) } }
       for (let k = 0; k <= n; k++) {
         const q = p.smoothAt(2 + k * st, 2), x = q[0] + q[3] * off, z = q[1] - q[2] * off, c = w.carriage(x, z), good = (k + gone) % 11 < 9 && c < (strip ? -.42 : -.12) && c > (strip ? -1 : -.75) && w.road(x, z) > (strip ? .9 : .5) && w.live(x, z, 6) && clear(x, z) && col.free(x, z, strip ? .4 : .12, w.groundAt(x, z), 1.2) && !w.inArcade(x, z)
-        if (!good) { prev = null; continue } const y = w.groundAt(x, z), P: P3 = [x, y, z], g = at(x, z)
+        if (!good) { prev = null; plant(); continue } const y = w.groundAt(x, z), P: P3 = [x, y, z], g = at(x, z)
         if (pipe) { g.cyl(x, y - .05, z, .038, .038, .85, 7, tone, L.paint); if (prev) for (const v of [.42, .76]) g.rod([prev[0], prev[1] + v, prev[2]], [x, y + v, z], .024, tone, L.paint, 5) }
-        else if (prev) { const nx = q[3], nz = -q[2], W = (a: P3, o: number, u: number): P3 => [a[0] + nx * o, a[1] + u, a[2] + nz * o], A = prev, B = P, kerb: RGB = [.62, .61, .58], leaf: RGB = [.17 + hash(k, ei) * .06, .28 + hash(ei, k) * .07, .11], H0 = .42 + hash(k + ei, 1) * .16, H1 = .42 + hash(k + 1 + ei, 1) * .16
-          for (const s of [1, -1]) { const q4 = (o: number, u0: number, u1: number, u2: number, cc: RGB, l: number) => { const a = s > 0 ? B : A, b = s > 0 ? A : B, ua = s > 0 ? u2 : u1, ub = s > 0 ? u1 : u2; g.quad(W(a, o * s, u0), W(b, o * s, u0), W(b, o * s, ub), W(a, o * s, ua), cc, l) }; q4(.42, -.05, .13, .13, kerb, L.concrete); q4(.34, .1, H0 * .86, H1 * .86, leaf, L.hedge); const a = s > 0 ? B : A, b = s > 0 ? A : B, ha = s > 0 ? H1 : H0, hb = s > 0 ? H0 : H1; g.quad(W(a, .34 * s, ha * .86), W(b, .34 * s, hb * .86), W(b, 0, hb * 1.08), W(a, 0, ha * 1.08), leaf, L.hedge); g.quad(W(a, .42 * s, .13), W(b, .42 * s, .13), W(b, .3 * s, .13), W(a, .3 * s, .13), kerb, L.concrete) }
-          for (const [E, d, hh] of [[A, -1, H0], [B, 1, H1]] as const) { const a = W(E, .34 * d, .1), b = W(E, -.34 * d, .1), m = W(E, -.34 * d, hh * .86), t = W(E, 0, hh * 1.08), u = W(E, .34 * d, hh * .86); g.tri(a, b, m, leaf, L.hedge); g.tri(a, m, u, leaf, L.hedge); g.tri(u, m, t, leaf, L.hedge) } }
-        if (prev) col.addSeg({ ax: prev[0], az: prev[2], bx: x, bz: z, y0: Math.min(prev[1], y) - 1, y1: y + (strip ? .5 : .8) }); prev = P
-      }
+        else { row.push({ p: P, nx: q[3], nz: -q[2] }); continue }
+        if (prev) col.addSeg({ ax: prev[0], az: prev[2], bx: x, bz: z, y0: Math.min(prev[1], y) - 1, y1: y + .8 }); prev = P
+      } plant()
     }
     // ---- signs for each direction, on the left
     const gap = big ? 150 : 95; if (p.length > 46) for (const dir of e.o ? [1] : [1, -1]) for (let d = 16 + hash(ei, dir + 5) * 22; d < p.length - 12; d += gap) {

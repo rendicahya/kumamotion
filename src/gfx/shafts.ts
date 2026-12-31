@@ -21,7 +21,7 @@ void main(){ float d=texture2D(tD,vUv).r; vec4 q=uInv*vec4(vec3(vUv,d)*2.-1.,1.)
   if(uK.x>0.) sun+=lit(p,t*zc)*dt;
   if(uK.y>0.){ vec2 g=(p.xz-uMap.xy)*uMap.zw; float h=p.y-textureLod(uHgt,g,0.).r; vec4 e4=textureLod(uLamp,g,0.); glow+=e4.rgb/(1.+.6*max(e4.r,e4.g))*mix(.12,1.,e4.a)*exp(-max(h-3.5,0.)*.34)*smoothstep(-6.,-1.,h)*dt;
    for(int k=0;k<5;k++){ if(uHL[k].w<.01) continue; vec3 e=p-uHL[k].xyz; float l=length(e); if(l>40.) continue; float c=dot(e/max(l,.01),uHD[k].xyz); glow+=vec3(1.,.94,.8)*uHL[k].w*smoothstep(.9,.99,c)*smoothstep(40.,4.,l)/(1.+l*l*.03)*uK.z*dt; } } }
- gl_FragColor=vec4(min(uSunCol*sun*ph*uK.x+glow*uK.y,vec3(2.5)),min(D*zc,60000.)); }`
+ glow*=uK.y; glow/=1.+4.5*max(glow.r,glow.g); /* haze, never a wall of milk */ gl_FragColor=vec4(min(uSunCol*sun*ph*uK.x+glow,vec3(2.5)),min(D*zc,60000.)); }`
 const BLUR = /* glsl */`varying vec2 vUv; uniform sampler2D tB; uniform vec2 uD;
 void main(){ vec4 c=texture2D(tB,vUv); vec3 s=c.rgb*.24; float w=.24; for(int i=1;i<5;i++){ float g=exp(-float(i*i)*.11)*.24; for(int k=-1;k<2;k+=2){ vec4 q=texture2D(tB,vUv+uD*float(i*k)); float e=g*exp(-abs(q.a-c.a)/(.25+c.a*.05)); s+=q.rgb*e; w+=e; } } gl_FragColor=vec4(s/w,c.a); }`
 export class Shafts extends Effect {
@@ -41,8 +41,8 @@ void mainImage(const in vec4 c,const in vec2 uv,const in float depth,out vec4 o)
   override update(r: THREE.WebGLRenderer) {
     const { sky, cam, m } = this, L = sky.csm.lights, night = U.uNight.value, sun = sky.sun.y, shadows = r.shadowMap.enabled
     // thin air in the middle of the day; mist in the morning, dust in the low evening sun, drizzle in the lamplight
-    const morning = smooth(5, 6.5, sky.hour) * smooth(9.5, 7, sky.hour), low = smooth(.55, .08, sun), k = shadows && sun > -.03 ? (.0008 + .0009 * low + .0004 * morning) * lerp(1, 1.5, sky.cloud) * (1 - night) : 0, g = night > .02 ? (.0009 + .0015 * sky.rain + .0008 * sky.snow + .0005 * sky.cloud) * night : 0
-    m.uK.value.set(k, g, 9, 0); const on = (k > 0 || g > 0) && !!L[0].shadow.map; this.uniforms.get('sOn')!.value = on ? 1 : 0; if (!on) return
+    const morning = smooth(5, 6.5, sky.hour) * smooth(9.5, 7, sky.hour), low = smooth(.55, .08, sun), k = shadows && sun > -.03 ? (.0008 + .0009 * low + .0004 * morning) * lerp(1, 1.5, sky.cloud) * (1 - night) : 0, g = night > .02 ? (.0008 + .0007 * sky.rain + .0006 * sky.snow + .0003 * sky.cloud) * night : 0
+    m.uK.value.set(k, g, 6, 0); const on = (k > 0 || g > 0) && !!L[0].shadow.map; this.uniforms.get('sOn')!.value = on ? 1 : 0; if (!on) return
     this.vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); m.uInv.value.copy(this.vp).invert(); m.uEye.value.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(m.uFwd.value)
     const S = [-1, -1, -1], any = L[0].shadow.map!.depthTexture; m.uS.value = [any, any, any]; L.forEach((l, i) => { if (!l.shadow.map) return; m.uS.value[i] = l.shadow.map.depthTexture; m.uM.value[i].copy(l.shadow.matrix); S[i] = sky.csm.breaks[i] * this.far }); m.uSplit.value.fromArray(S)
     const old = r.getRenderTarget(), pass = (q: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget) => { this.quad.material = q; r.setRenderTarget(to); r.render(this.scene, this.flat) }, auto = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false

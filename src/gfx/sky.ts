@@ -34,14 +34,14 @@ vec3 sky(vec3 d,vec3 s,float hz){ float y0=RE+10.; float dy=max(d.y,.02),L=hitS(
 export class Sky {
   readonly csm: CSM; readonly dome: THREE.Mesh; readonly sun = new THREE.Vector3(); private pm: THREE.PMREMGenerator; private envScene = new THREE.Scene(); private envRT: THREE.WebGLRenderTarget | null = null; private lastEnv = -99; private envMat: THREE.ShaderMaterial; frame = 0
   hour = 15.6; cloud = .35; rain = 0; snow = 0; exposure = 1
-  private u = { sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, amb: { value: new THREE.Color() }, hz: { value: 1 }, cl: { value: .4 }, k: { value: 1 }, night: U.uNight, time: U.uTime, env: { value: 0 }, gnd: { value: new THREE.Color() }, veil: U.uFall, fogC: U.uFogCol }
+  private u = { sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, amb: { value: new THREE.Color() }, hz: { value: 1 }, cl: { value: .4 }, k: { value: 1 }, night: U.uNight, time: U.uTime, env: { value: 0 }, gnd: { value: new THREE.Color() }, veil: U.uFall, shot: U.uShot, fogC: U.uFogCol }
   constructor(private r: THREE.WebGLRenderer, private scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, private q: QualityProfile) {
     this.csm = new CSM({ camera, parent: scene, cascades: q.cascades, maxFar: q.shadowFar, mode: 'custom', shadowMapSize: q.shadow, shadowBias: -.00012, lightMargin: 260, lightFar: 900, lightNear: 1, customSplitsCallback: (n, _a, _f, br) => { br.push(...(n === 3 ? [.09, .32, 1] : n === 2 ? [.2, 1] : [1])) } }); this.csm.fade = q.cascades === 1
     this.csm.lights.forEach((l, i) => { l.shadow.normalBias = [.025, .07, .2][i]; l.shadow.radius = 1.6 }); setCSM(this.csm); if (q.rich && r.shadowMap.enabled) { softShadows(this.csm, q.shadow); look.soft = true }
     const mk = (env: number) => new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: !env, uniforms: { ...this.u, env: { value: env } },
       vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.); gl_Position=p.xyww; }',
-      fragmentShader: `varying vec3 vD; uniform vec3 sun,moon,sunC,amb,gnd,fogC; uniform float veil,hz,cl,k,night,time,env; ${NOISE} ${GLSL}
+      fragmentShader: `varying vec3 vD; uniform vec3 sun,moon,sunC,amb,gnd,fogC; uniform float veil,hz,cl,k,night,time,env,shot; ${NOISE} ${GLSL}
 float cfb(vec2 p){ float a=.5,s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
 void main(){ vec3 d=normalize(vD); vec3 c=sky(vec3(d.x,max(d.y,0.),d.z),sun,hz);
  float nk=night; c+=nk*(vec3(.012,.0165,.029)+vec3(.05,.032,.018)*pow(1.-clamp(d.y,0.,1.),7.));
@@ -53,7 +53,7 @@ void main(){ vec3 d=normalize(vD); vec3 c=sky(vec3(d.x,max(d.y,0.),d.z),sun,hz);
  c=mix(c,fogC*(1.+.25*max(d.y,0.)),veil*.9); // falling snow hides the clouds
  if(env>.5) c=mix(c,vec3(dot(c,vec3(.3,.5,.2)))*vec3(1.02,1.,.97),.6*(1.-night));
  if(env>.5&&d.y<0.) c=mix(c,gnd,smoothstep(.0,-.12,d.y));
- gl_FragColor=vec4(clamp(c*k,0.,env>.5?12.:60.),1.); }`,
+ gl_FragColor=vec4(clamp(c*k,0.,env>.5?12.:60.),mix(1.,400.,shot)); }`,
     })
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), mk(0)); this.dome.frustumCulled = false; this.dome.renderOrder = 5; scene.add(this.dome)
     this.envMat = mk(1); const em = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), this.envMat); em.frustumCulled = false; this.envScene.add(em); this.pm = new THREE.PMREMGenerator(r)

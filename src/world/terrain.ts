@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { loadArray, loadTex } from '../core/assets'
 import { lean } from '../gfx/release'
 import { LEAF, LEAF_PARS } from '../gfx/leaves'
-import { stdMat } from '../gfx/shared'
+import { U, stdMat } from '../gfx/shared'
 import type { World } from './data'
 import type { QualityProfile } from '../core/settings'
 export interface GroundTextures { matA: THREE.DataArrayTexture; matN: THREE.DataArrayTexture; ortho: THREE.Texture }
@@ -23,6 +23,7 @@ export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfil
   const nd = new Uint8Array(n * nz * 2)
   for (let j = 0, A = w.h, ny = 200 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 2] = 127.5 + dx / L * 127.5; nd[k * 2 + 1] = 127.5 + dz / L * 127.5 }
   const nt = new THREE.DataTexture(nd, n, nz, THREE.RGFormat); nt.magFilter = THREE.LinearFilter; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.generateMipmaps = true; nt.anisotropy = 8; nt.needsUpdate = true; nt.onUpdate = () => { (nt.image as { data: Uint8Array | null }).data = null }
+  U.tRoads.value = splatA; U.tLand.value = splatB
   const mat = groundMaterial({ tA: { value: splatA }, tB: { value: splatB }, tN: { value: nt }, tO: { value: g.ortho }, mA: { value: g.matA }, mN: { value: g.matN } })
   const idxFor = (st: number) => { // grid + skirt
     const m = C / st, row = m + 1, idx: number[] = []; const v = (x: number, y: number) => y * row + x
@@ -73,7 +74,7 @@ vec2 nn=texture2D(tN,guv).xy*2.-1.; vec3 gW=normalize(vec3(nn.x,sqrt(max(.02,1.-
 vec3 orth=texture2D(tO,guv).rgb; float cd=distance(vWP,cameraPosition); float aa=max(fwidth(sA.r),.03);
 float dc=sA.r, dr=sA.g; float car=smoothstep(-aa,aa,dc), rd=smoothstep(-.12,.12,dr), tram=smoothstep(-.05,.05,sA.b);
 float arc=smoothstep(.72,.78,sB.b), lot=smoothstep(.45,.5,sB.b)*(1.-smoothstep(.55,.65,sB.b));
-float prox=sB.b<.44?sB.b/.43:0.; float grass=smoothstep(.25,.6,sB.r+(vn(vWP.xz*1.7)-.5)*.35), sand=smoothstep(.3,.6,sB.g);
+float prox=sB.b<.44?sB.b/.43:0.; float tuft=(vn(vWP.xz*7.3)*.55+vn(vWP.xz*17.)*.45-.5)*(1.-smoothstep(18.,60.,cd)); float grass=smoothstep(.3,.55,sB.r+(vn(vWP.xz*1.7)-.5)*.35+tuft*.42), sand=smoothstep(.3,.6,sB.g);
 { vec2 q=abs(vWP.xz-vec2(-479.,-137.))/vec2(82.,108.); float lawn=(1.-smoothstep(.93,1.02,max(q.x,q.y)+(vn(vWP.xz*.12)-.5)*.1))*(1.-rd); grass=max(grass,lawn*(.55+.45*smoothstep(.2,.45,fbm2(vWP.xz*.05)))); sand*=1.-lawn*.85; } // Ninomaru is one wide lawn; the winter aerial photo reads as bare soil
 float macro=fbm2(vWP.xz*.09), fine=vn(vWP.xz*3.1);
 vec3 n0,n1; vec3 col; vec3 dn;
@@ -89,7 +90,11 @@ if(lot>.01){ vec3 c=untile(0.,vWP.xz*.33,n1)*.85; col=mix(col,c,lot*(1.-grass));
 // pavement
 float pave=rd*(1.-car)*(1.-arc);
 if(pave>.01){ vec2 p=vWP.xz; vec4 t=M(1.,p*.42,n1); vec3 c=mix(t.rgb,vec3(dot(t.rgb,vec3(.333)))*vec3(1.04,1.,.95),.45)*.8; float mj=smoothstep(.75,1.4,dr+dc+3.2); c=mix(c,c*vec3(1.05,.98,.9),mj*.5)*mix(.86,1.08,macro);
- float ty=-dc; float strip=step(.95,ty)*step(ty,1.27)*smoothstep(.45,.6,dr); // yellow tactile paving
+ float ty=-dc; // the map of the roads has two texels to the metre: evened out along the kerb, or everything that follows it would waver
+#ifndef LITE
+ if(ty>.4&&ty<1.9){ vec2 gu=uMap.zw; float s4=0.; for(int i=0;i<8;i++){ float a=float(i)*.7854+.39; s4+=texture2D(tA,guv+vec2(cos(a),sin(a))*(i%2==0?1.5:.8)*gu).r; } float sm=-(s4*.125-.5)*12.; ty=mix(ty,sm,smoothstep(.45,.2,abs(sm-ty))); }
+#endif
+ float te=max(fwidth(ty),.004), strip=smoothstep(.95-te,.95+te,ty)*(1.-smoothstep(1.27-te,1.27+te,ty))*smoothstep(.45,.6,dr); // yellow tactile paving
  if(strip>.0){ vec2 q=fract(p*vec2(3.3333))*5.; vec2 f=fract(q)-.5; float d=smoothstep(.34,.22,length(f)); vec3 y=vec3(.78,.55,.07)*mix(.72,1.,macro)*(.86+.2*d); c=mix(c,y,strip*.93); n1.xy+=f*d*strip*2.2*(1.-smoothstep(8.,25.,cd)); }
  float jt=1.-smoothstep(.0,.05,abs(ty-.17)); c*=1.-.25*jt;
  if(p.x>868.&&p.x<1366.&&p.y>-2336.&&p.y<-1768.){ c=untile(0.,p*.36,n1); c=vec3(dot(c,vec3(.333)))*vec3(1.1,1.07,1.)*mix(.88,1.1,macro); } // paths in the Tsuboi river park are plain worn asphalt
@@ -113,7 +118,7 @@ if(car>.0){ vec3 c=untile(0.,vWP.xz*.36,n1); float pt=step(.63,vn(floor(vWP.xz*v
 // tram bed: stone setts in the shared streets, lawn track further west
 if(tram>.0){ float lawn=smoothstep(236.,228.,vWP.x)*smoothstep(-420.,-400.,vWP.x)*step(sA.b,99.); vec4 t=M(11.,vWP.xz*.5,n1); vec3 c=t.rgb*.92; vec2 q=vWP.xz*mat2(.98,.2,-.2,.98); vec2 g=abs(fract(q*vec2(.55,1.1))-.5); c*=1.-.3*smoothstep(.47,.49,max(g.x,g.y)); vec3 n2; vec3 l=untile(3.,vWP.xz*.5,n2)*vec3(.8,.98,.6)*uGrass.rgb; lawn*=smoothstep(.22,.3,sA.b); c=mix(c,l,lawn); if(vWP.z<-330.){ float sn=1.-smoothstep(8.,26.,cd), d1=1.,d2=1.,sh=.5; vec2 sf=vec2(0); if(sn>.0){ vec2 st=vWP.xz*17., sc=floor(st), so=fract(st); d1=d2=9.; for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)), hc=mod(sc+o,289.), h=fract(sin(vec2(dot(hc,vec2(127.1,311.7)),dot(hc,vec2(269.5,183.3))))*43758.5453), r=o+h*.85-so; float q=dot(r,r); if(q<d1){ d2=d1; d1=q; sf=r; sh=h.x; } else if(q<d2) d2=q; } } c=untile(4.,vWP.xz*1.3,n1); c=vec3(dot(c,vec3(.333)))*vec3(.7,.6,.52)*mix(.7,1.1,fine); c*=mix(.8,mix(.62,1.3,sh)*mix(.35,1.,smoothstep(.0,.28,sqrt(d2)-sqrt(d1))),sn); n1.xy-=sf*sn*1.1; float wd=smoothstep(.45,.7,vn(vWP.xz*1.3+4.)*.7+.3*fine)*smoothstep(1.35,.5,sA.b); c=mix(c,untile(3.,vWP.xz*.6,n2)*vec3(.8,.92,.6)*uGrass.rgb,wd*.85); lawn=wd; tram*=1.-car; } col=mix(col,c,tram); dn=mix(dn,mix(n1,n2,lawn),tram); gR=mix(gR,mix(.8,.95,lawn),tram); }
 // steep ground: dry-stone castle walls, concrete revetments along the rivers
-float steep=smoothstep(.80,.66,gW.y)*(1.-rd*smoothstep(.5,.66,gW.y));
+float steep=smoothstep(.775,.715,gW.y+(vn(vWP.xz*2.3+vWP.y*2.9)-.5)*.09)*(1.-rd*smoothstep(.5,.66,gW.y));
 if(steep>.01){ vec3 b=pow(abs(gW),vec3(4.)); b.y*=.15; b/=b.x+b.y+b.z; vec3 na,nb; vec3 c=M(6.,vec2(vWP.z,-vWP.y)*.3,na).rgb*b.x+M(6.,vec2(vWP.x,-vWP.y)*.3,nb).rgb*b.z+M(6.,vWP.xz*.3,n1).rgb*b.y; float mo=smoothstep(.45,.8,fbm2(vWP.xz*.4+vWP.y*.3)); c=vec3(dot(c,vec3(.333)))*vec3(1.02,1.,.94)*.35+c*.33; c=mix(c,c*vec3(.55,.66,.42),mo*.6)*mix(.7,1.12,macro); col=mix(col,c,steep); dn=mix(dn,na*b.x+nb*b.z,steep); gR=mix(gR,.9,steep); }
 { float px=max(length(dFdx(vWP.xz)),length(dFdy(vWP.xz))); if(uLeafS>0.){ vec4 lf=leaves(vWP.xz,guv,(1.-steep)*(1.-arc)*mix(1.,.16+.75*smoothstep(1.3,.1,dc),car)*mix(1.,.35,tram),px); col=mix(col,lf.rgb,lf.a); gR=mix(gR,.8,lf.a); } } // carriageways are swept clean by the wheels, the gutters gather it
 col*=1.-.32*prox*(1.-steep); gN=normalize(gW+vec3(dn.x,0.,dn.y)*.55*(1.-smoothstep(25.,90.,cd)*.7));

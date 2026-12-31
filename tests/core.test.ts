@@ -7,6 +7,8 @@ import type { ModelInfo } from '../src/gfx/fleet'
 import { Weather } from '../src/sim/weather'
 import type { World } from '../src/world/data'
 import { Leaps, border } from '../src/core/mouse'
+import * as THREE from 'three'
+import { splitWide, tiles } from '../src/gfx/split'
 const flat = { groundAt: () => 0, heightAt: () => 0, carriage: () => 3, road: () => 3, half: 1e6 } as unknown as World, info = { w: 1.7, h: 1.45, L: 4.2, wheels: [], wheelBase: 2.5, a: 1.25, b: 1.25 } as unknown as ModelInfo
 const drive = (b: Body, s: number, throttle: number, steer: number, hand = false) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle, steer, hand }, flat) }
 describe('math', () => {
@@ -49,4 +51,9 @@ describe('mouse over a remote desktop', () => {
   it('ignores leaps and notices when they keep coming', () => { const l = new Leaps(); expect(l.test(90, -40, 1600, 900, 0)).toBe(false); expect(l.test(700, 0, 1600, 900, 10)).toBe(true); expect(l.often).toBe(false); l.test(-690, 5, 1600, 900, 30); l.test(702, 0, 1600, 900, 60); expect(l.often).toBe(true) })
   it('does not add up single hiccups', () => { const l = new Leaps(); for (const t of [0, 4000, 8000, 12000]) l.test(700, 0, 1600, 900, t); expect(l.often).toBe(false) })
   it('keeps turning only at the border', () => { expect(border(800, 1600)).toBe(0); expect(border(0, 1600)).toBe(-1); expect(border(1600, 1600)).toBe(1); expect(border(1552, 1600)).toBeCloseTo(.5) })
+})
+describe('tiles', () => {
+  const wide = () => { const g = new THREE.PlaneGeometry(1000, 1000, 40, 40); g.rotateX(-Math.PI / 2); return g }
+  it('keeps every triangle and gives each tile bounds of its own', () => { const g = wide(), l = tiles(g, 200); expect(l.length).toBeGreaterThan(20); expect(l.reduce((s, o) => s + o.index!.count, 0)).toBe(g.index!.count); for (const o of l) expect(o.boundingSphere!.radius).toBeLessThan(200) })
+  it('replaces wide meshes only, not those that are shown and hidden by distance', () => { const G = new THREE.Group(), a = new THREE.Mesh(wide()), b = new THREE.Mesh(wide()); b.userData.ranged = true; a.receiveShadow = true; G.add(a, b); splitWide(G, 100); expect(G.children).toContain(b); expect(G.children).not.toContain(a); expect(G.children.length).toBeGreaterThan(20); expect(G.children.filter(o => o !== b).every(o => o.receiveShadow)).toBe(true) })
 })

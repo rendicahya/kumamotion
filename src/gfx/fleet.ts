@@ -29,7 +29,15 @@ export class Fleet {
  if(R==4){ gR=.15; float fr=step(0.,vLP.z); vec3 hd=vec3(1.,.95,.82)*(vB.w*3.6), rr=vec3(1.,.03,.015)*(vA.w*2.6+min(vB.w,1.)*.5); float side=vS.x*sign(vLP.x); float bl=step(.5,fract(uTime*1.45))*step(.5,max(side,step(1.5,abs(vS.x)))); vec3 am=vec3(1.9,.75,.04)*bl; gE=mix(rr*(c*.6+.25),hd*(c*.7+.2),fr); gE=mix(gE,am,bl*step(.25,abs(vLP.x))*.8); if(vS.y>.5){ float s=step(.5,fract(uTime*2.6+step(0.,vLP.x)*.5)); gE=vS.y>1.5?vec3(1.2,1.05,.7)*(.35+uNight):vec3(5.,.12,.06)*s; } }
  if(R==6){ gE=t*(.35+.9*uNight); gR=.3; } if(R==7){ float n=vn(vLP.zy*vec2(2.2,3.))*.5+.5; c=vec3(.018,.021,.024); gR=.05; gE=vec3(1.,.93,.8)*(uNight*.55*n+.012); }
  if(R<3){ float dt=smoothstep(.55,.1,vLP.y)*.35+max(vS.z,0.)*.35*vn(vLP.xz*4.+vLP.y*3.); c=mix(c,vec3(.12,.105,.09),dt*step(.5,vR.x)); gR=mix(gR,.8,dt); } diffuseColor.rgb=c; snowP=vLP.xz+vS.w*40.; snowK=vS.z<-.5?smoothstep(.55,.8,vLP.y):R==3||R==4||R==6||R==7?0.:.6*smoothstep(1.1,1.3,vLP.y); }`,
-      rough: 'roughnessFactor=gR;', normal: 'metalnessFactor=gM;', emissive: 'totalEmissiveRadiance+=gE;',
+      rough: 'roughnessFactor=gR;', normal: 'metalnessFactor=gM;', emissive: 'totalEmissiveRadiance+=gE;', ao: /* glsl */`
+#ifdef PROBE
+ { vec3 V=normalize(vWP-cameraPosition), Nw=normalize(vWN), rv=reflect(V,Nw); float nv=max(dot(-V,Nw),0.), F=.04+.96*pow(1.-nv,5.); vec4 e=street(rv,.03), a=street(Nw,.95); reflectedLight.indirectDiffuse+=diffuseColor.rgb*a.rgb*a.a*uNight*.9;
+ if(R==1||R==2){ float cl=smoothstep(.75,.35,gR); vec3 fl=street(rv,.4).rgb*mix(vec3(.05),diffuseColor.rgb,.75)*.3; reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,(e.rgb*F+fl)*cl,e.a); } // clear coat over the paint
+ else if(R==3||R==7) reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,e.rgb*(.05+.95*pow(1.-nv,4.)),e.a);
+ else if(R==5) reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,street(rv,.18).rgb*.62,e.a); }
+#else
+ { vec3 Nw=normalize(vWN); float rim=pow(1.-max(dot(normalize(cameraPosition-vWP),Nw),0.),3.); reflectedLight.indirectSpecular+=envS.rgb*(.012+.2*rim)*uNight; } // a glint of the street lamps
+#endif`,
     })
     const raw = (...l: RawMesh[]) => l.map(r => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(r.p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(r.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(r.u), 2)); g.setAttribute('aC', new THREE.BufferAttribute(Uint8Array.from(r.c), 3, true)); g.setAttribute('aR', new THREE.BufferAttribute(Uint8Array.from(r.r), 2)); g.setIndex(r.i); return g }), turned = (n: string, r: number) => raw(carWheel(r, WHEELS[n]), carWheel(r, WHEELS[n], true))
     const hl = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as Head, base = 4 + hl

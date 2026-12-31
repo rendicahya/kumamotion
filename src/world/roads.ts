@@ -22,11 +22,11 @@ class Paint { // ground decals: position, uv, colour
 export function buildRoads(w: World, col: Collider, solid: THREE.Material, signTex: THREE.Texture): THREE.Group {
   const grp = new THREE.Group(); grp.name = 'roads'; const J = w.j, paints = new Map<string, Paint>(), P = (x: number, z: number) => { const k = Math.floor(x / CH) + ',' + Math.floor(z / CH); let g = paints.get(k); if (!g) paints.set(k, g = new Paint()); return g }
   const Y = (x: number, z: number) => w.groundAt(x, z) + .014, W: RGB = [.86, .86, .84], YL: RGB = [.86, .62, .12]
-  const strip = (pts: ArrayLike<number>, wd: number, c: RGB, on = 1e9, off = 0, ph = 0) => { const p = new Path(pts), st = Math.min(1.5, on); if (p.length < .5) return; const a: number[] = [], b: number[] = []; let s = ph; while (s < p.length) { if (w.win) { p.at(s, a); if (!w.here(a[0], a[1], -30)) { s += off ? on + off : 1.5; continue } } const e = Math.min(p.length, s + on); for (let d = s; d < e - .01; d += st) { const d2 = Math.min(e, d + st); p.smoothAt(d, .8, a); p.smoothAt(d2, .8, b); const h = wd / 2, q = [[a[0] - a[3] * h, a[1] + a[2] * h], [a[0] + a[3] * h, a[1] - a[2] * h], [b[0] + b[3] * h, b[1] - b[2] * h], [b[0] - b[3] * h, b[1] + b[2] * h]]; P(a[0], a[1]).quad(q.map(v => [v[0], Y(v[0], v[1]), v[1]]).reverse(), c) } s = e + off; if (!off) break } }
+  const strip = (pts: ArrayLike<number>, wd: number, c: RGB, on = 1e9, off = 0, ph = 0, sm = .8) => { const p = new Path(pts), st = Math.min(1.5, on); if (p.length < .5) return; const a: number[] = [], b: number[] = []; let s = ph; while (s < p.length) { if (w.win) { p.at(s, a); if (!w.here(a[0], a[1], -30)) { s += off ? on + off : 1.5; continue } } const e = Math.min(p.length, s + on); for (let d = s, d2 = s; d < e - .01; d = d2) { d2 = Math.min(e, d + st); p.smoothAt(d, sm, a); p.smoothAt(d2, sm, b); if (a[2] * b[2] + a[3] * b[3] < .995) { d2 = Math.min(e, d + st / 3); p.smoothAt(d2, sm, b) } const h = wd / 2, q = [[a[0] - a[3] * h, a[1] + a[2] * h], [a[0] + a[3] * h, a[1] - a[2] * h], [b[0] + b[3] * h, b[1] - b[2] * h], [b[0] - b[3] * h, b[1] + b[2] * h]]; P(a[0], a[1]).quad(q.map(v => [v[0], Y(v[0], v[1]), v[1]]).reverse(), c) } s = e + off; if (!off) break } }
   // no kerbs or edge lines across the mouths of the market street, no edge lines on the campus lanes
   const mk = J.edges.flatMap((e, i) => w.str(e.n) === '子飼商店街' ? [w.paths[i]] : []), market = (x: number, z: number) => x > 900 && x < 1290 && z < -490 && z > -740 && mk.some(p => p.nearest(x, z).d < 3.4), campus = (x: number, z: number) => x > 1650 && x < 2085 && z < -626 && (z < -962 || z > -925)
   const cut = (ls: number[][], no: (x: number, z: number) => boolean) => ls.flatMap(l => { const out: number[][] = []; let c: number[] = []; for (let i = 0; i < l.length; i += 2) { if (no(l[i], l[i + 1])) { if (c.length > 2) out.push(c); c = [] } else c.push(l[i], l[i + 1]) } if (c.length > 2) out.push(c); return out })
-  for (const l of cut(J.eline, (x, z) => market(x, z) || campus(x, z))) strip(l, .15, W)
+  for (const l of cut(J.eline, (x, z) => market(x, z) || campus(x, z))) strip(l, .15, W, 1e9, 0, 0, 1.5)
   for (const l of J.marks.dash) strip(l, .15, W, 4, 5, 2)
   for (const l of J.marks.center) strip(l, .15, hash(l[0], l[1]) < .45 ? YL : W)
   for (const c of J.marks.cw) { const n = Math.floor(c.w / .9), [tx, tz] = c.t, nx = tz, nz = -tx; for (let k = 0; k < n; k++) { const o = (k - (n - 1) / 2) * .9, cx = c.c[0] + nx * o, cz = c.c[1] + nz * o; if (w.carriage(cx, cz) < -.1) continue; const f = (a: number, b: number) => { const x = cx + tx * a + nx * b, z = cz + tz * a + nz * b; return [x, Y(x, z), z] }; for (const [u, v] of [[-c.d / 2, 0], [0, c.d / 2]]) P(cx, cz).quad([f(u, -.225), f(v, -.225), f(v, .225), f(u, .225)], W) } }
@@ -40,8 +40,8 @@ export function buildRoads(w: World, col: Collider, solid: THREE.Material, signT
   // ---- curbs
   const CG = new ChunkGeo(), cc: RGB = [.7, .7, .68]
   const low = (x: number, z: number) => J.marks.cw.some(c => { const dx = x - c.c[0], dz = z - c.c[1]; return Math.abs(dx * c.t[0] + dz * c.t[1]) < c.d / 2 + .8 && Math.abs(dx * c.t[1] - dz * c.t[0]) < c.w / 2 + 3 })
-  for (const l of cut(J.curbs, (x, z) => market(x, z) || (x > 1847 && x < 1871 && z > -1061 && z < -1035.5))) { const p = new Path(l), n = Math.max(1, Math.round(p.length / 2)); let pv: { v: number[][]; h: number } | null = null
-    for (let k = 0; k <= n; k++) { const o = p.smoothAt(p.length * k / n, .7), x = o[0], z = o[1], nx = -o[3], nz = o[2], h = low(x, z) ? .025 : .13, y = w.groundAt(x, z), hw = .085, v = [[x + nx * hw, y, z + nz * hw], [x - nx * hw, y, z - nz * hw]]
+  for (const l of cut(J.curbs, (x, z) => market(x, z) || (x > 1847 && x < 1871 && z > -1061 && z < -1035.5))) { const p = new Path(l), at: number[] = [0]; { let d = 0; const a: number[] = [], b: number[] = []; while (d < p.length - .3) { p.smoothAt(d, 1.1, a); p.smoothAt(Math.min(p.length, d + 1.6), 1.1, b); d = Math.min(p.length, d + (a[2] * b[2] + a[3] * b[3] < .992 ? .55 : 2)); at.push(d) } at[at.length - 1] = p.length } let pv: { v: number[][]; h: number } | null = null // short pieces where it bends
+    for (const d of at) { const o = p.smoothAt(d, 1.1), x = o[0], z = o[1], nx = -o[3], nz = o[2], h = low(x, z) ? .025 : d < .01 || d > p.length - .01 ? .03 : .13, y = w.groundAt(x, z), hw = .085, v = [[x + nx * hw, y, z + nz * hw], [x - nx * hw, y, z - nz * hw]]
       if (pv) { const [a, b] = pv.v, [d, e] = v, G = CG.at(x, z), up = (q: number[], hh: number, off = 0): [number, number, number] => [q[0], q[1] + hh + off, q[2]]; G.quad(up(b, pv.h), up(a, pv.h), up(d, h), up(e, h), cc, L.concrete); G.quad(up(a, 0, -.05), up(d, 0, -.05), up(d, h), up(a, pv.h), cc, L.concrete); G.quad(up(e, 0, -.05), up(b, 0, -.05), up(b, pv.h), up(e, h), cc, L.concrete) }
       pv = { v, h } } }
   // ---- tram rails
@@ -62,12 +62,12 @@ export function buildRoads(w: World, col: Collider, solid: THREE.Material, signT
       pv = cur } }
   CG.into(grp, solid, true, 330); BG.into(grp, solid, true); return grp
 }
-export function buildWater(w: World): THREE.Mesh {
+export function buildWater(w: World): THREE.Group {
   const n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, p: number[] = [], idx: number[] = [], id = new Map<number, number>(), wet = (i: number, j: number) => i >= 0 && j >= 0 && i < n && j < nz && w.wy[j * n + i] !== 0
   const st = 2, V = (i: number, j: number) => { const k = j * (n + 1) + i; let v = id.get(k); if (v === undefined) { let s = 0, c = 0; for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) if (wet(i + a, j + b)) { s += w.wy[(j + b) * n + i + a] / 100; c++ } v = p.length / 3; p.push(i * S + x0, c ? s / c : 0, j * S + z0); id.set(k, v) } return v }
   for (let j = 0; j < nz; j += st) for (let i = 0; i < n; i += st) { let any = false; for (let a = -1; a <= st && !any; a++) for (let b = -1; b <= st; b++) if (wet(i + a, j + b)) { any = true; break } if (any) { const a = V(i, j), b = V(i + st, j), c = V(i + st, j + st), d = V(i, j + st); idx.push(a, d, c, a, c, b) } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); const nn = new Int8Array(p.length); for (let i = 1; i < nn.length; i += 3) nn[i] = 127; g.setAttribute('normal', new THREE.BufferAttribute(nn, 3, true)); g.setIndex(idx); g.computeBoundingSphere()
-  const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true; o.renderOrder = 1; o.name = 'water'; return o
+  const o = new THREE.Mesh(g, waterMaterial()); o.receiveShadow = true; o.renderOrder = 1; const grp = new THREE.Group(); grp.name = 'water'; grp.add(o); return grp
 }
 let water: THREE.MeshStandardMaterial | null = null
 export function waterMaterial(): THREE.MeshStandardMaterial {
