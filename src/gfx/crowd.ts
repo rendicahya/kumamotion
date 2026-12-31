@@ -8,6 +8,8 @@ interface Head { bones: number; par: number[]; refH: number; layers: number; col
 export interface Clip { id: number; name: string; n: number; fps: number; speed: number; loop: boolean; start: number; dur: number; /** jumps: seconds until the feet leave the ground, seconds in the air */ up: number; air: number; /** where in the run and sprint loops the legs match the start (or end) of this clip, 0..1 */ mate: number[] }
 export const HAND_R = 13, HAND_L = 9
 const COLS = 4
+/** Length of the 'drink' clip in seconds, and how far the can is raised to the mouth at a moment of it, 0..1: a sip and then a longer one. */
+export const SIP = 4.7, sipAt = (t: number) => { const s = (a: number) => { const k = Math.min(1, Math.max(0, (t - a) / .42)); return k * k * (3 - 2 * k) }; return Math.max(s(.8) * (1 - s(1.65)), s(2.4) * (1 - s(3.65))) }
 /** Playback state with a crossfade between two clips. */
 export class Anim {
   t = 0; pt = 0; k = 1; fade = .18; rate = 1; prev: Clip
@@ -17,6 +19,7 @@ export class Anim {
   get done() { return !this.clip.loop && this.t >= this.clip.dur - .02 }
 }
 const frame = (c: Clip, t: number, o: Float32Array, i: number) => { let f = t * c.fps; if (c.loop) { f %= c.n; if (f < 0) f += c.n } else f = Math.min(Math.max(f, 0), c.n - 1); const a = Math.floor(f), b = c.loop ? (a + 1) % c.n : Math.min(a + 1, c.n - 1); o[i] = c.start + a; o[i + 1] = c.start + b; o[i + 2] = f - a }
+const FR = new Float32Array(3)
 interface Batch { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; pos: Float32Array; quat: Float32Array; fa: Float32Array; fb: Float32Array; tint: Float32Array; n: number; cap: number; attrs: THREE.InstancedBufferAttribute[] }
 const VPARS = /* glsl */`
 attribute vec4 iPos,iQuat,iFA,iTint; attribute vec3 iFB; attribute vec4 aBi,aBw; uniform highp sampler2D tBone; uniform float uRows,uAv;
@@ -31,6 +34,7 @@ export class Crowd {
     const hl = new DataView(buf).getUint32(0, true), H = this.hd = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))) as Head, base = 4 + hl, NB = H.bones; this.names = H.avatars.map(a => a.name); this.heights = H.avatars.map(a => a.h); this.group.name = 'crowd'
     const own: { q: Int16Array; r: Float32Array }[] = []; for (const [n, from, st] of [['floor', 'sit', 'idle'], ['floorF', 'sitF', 'idleF']]) { const c = H.clips.find(k => k.name === from)!, e = H.clips.find(k => k.name === st)!, m = Math.floor(c.n / 3), sq = new Int16Array(buf, base + c.q[0], c.q[1]), eq = new Int16Array(buf, base + e.q[0], e.q[1]), sr = new Float32Array(buf, base + c.r[0], c.r[1]), q = new Int16Array(m * NB * 4), r = new Float32Array(m * 3)
       for (let f = 0; f < m; f++) { q.set(sq.subarray(f * 3 * NB * 4, (f * 3 + 1) * NB * 4), f * NB * 4); for (const b of [15, 16, 17, 19, 20, 21]) q.set(eq.subarray(b * 4, b * 4 + 4), (f * NB + b) * 4); r.set([sr[f * 9], sr[f * 9 + 1] - .4, sr[f * 9 + 2]], f * 3) } H.clips.push({ ...c, name: n, n: m, fps: c.fps / 3 }); own[H.clips.length - 1] = { q, r } } // on a picnic sheet: the bench pose on the ground, legs stretched out
+    own[H.clips.length] = this.drink(buf, base)
     let F = 0; H.clips.forEach((c, id) => { this.clips[c.name] = { id, name: c.name, n: c.n, fps: c.fps, speed: c.speed, loop: c.loop, start: F, dur: c.n / c.fps, up: c.up ?? 0, air: c.air ?? 0, mate: c.mate ?? [] }; F += c.n; this.rot.push(own[id]?.q ?? new Int16Array(buf, base + c.q[0], c.q[1])); this.root.push(own[id]?.r ?? new Float32Array(buf, base + c.r[0], c.r[1])) })
     // --- bake bone matrices (3×4, half float)
     const W = NB * 3 * COLS, rows = F * Math.ceil(H.avatars.length / COLS), data = new Uint16Array(W * rows * 4), M = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), hf = THREE.DataUtils.toHalfFloat, wq = new Float64Array(NB * 4), wp = new Float64Array(NB * 3)
@@ -61,6 +65,18 @@ export class Crowd {
       // umbrella: rigidly attached to the right hand, upright in the "umb" clip
       const hq = new THREE.Quaternion(), hp = new THREE.Vector3(); this.boneWorld(ai, uq, 0, HAND_R, hp, hq); const T = this.rest[ai][HAND_R].clone().multiply(new THREE.Matrix4().compose(hp, hq, one).invert()).multiply(new THREE.Matrix4().makeTranslation(hp.x, hp.y - .05, hp.z)), gu = ug.clone().applyMatrix4(T), nv = gu.getAttribute('position').count, bi = new Uint8Array(nv * 4), bw = new Uint8Array(nv * 4); for (let i = 0; i < nv; i++) { bi[i * 4] = HAND_R; bw[i * 4] = 255 } gu.setAttribute('aBi', new THREE.BufferAttribute(bi, 4)); gu.setAttribute('aBw', new THREE.BufferAttribute(bw, 4, true)); this.umb.push(batch(gu, 60, mat(ai, true), d)) })
   }
+  /** Drinking from a can: the idle clip with the right arm bent, the hand going up to the mouth. */
+  private drink(buf: ArrayBuffer, base: number): { q: Int16Array; r: Float32Array } {
+    const H = this.hd, NB = H.bones, c = H.clips.find(k => k.name === 'idle')!, a = H.avatars.find(k => k.name === 'Male_Adult_12') ?? H.avatars[0], R = new Float32Array(buf, base + a.rest[0], a.rest[1]), V = () => new THREE.Vector3(), rp = (i: number) => V().fromArray(R, i * 7 + 4), rq = (i: number) => new THREE.Quaternion().fromArray(R, i * 7), off = Array.from({ length: NB }, (_, i) => i ? rp(i).sub(rp(H.par[i])).applyQuaternion(rq(H.par[i]).invert()) : V())
+    const n = Math.ceil(SIP * c.fps) + 1, sq = new Int16Array(buf, base + c.q[0], c.q[1]), sr = new Float32Array(buf, base + c.r[0], c.r[1]), q = new Int16Array(n * NB * 4), r = new Float32Array(n * 3), wq = new Float64Array(NB * 4), wp = new Float64Array(NB * 3), P = (i: number) => V().fromArray(wp, i * 3), Q = (i: number) => new THREE.Quaternion().fromArray(wq, i * 4), turn = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize())
+    for (let f = 0; f < n; f++) {
+      const g = f % c.n; q.set(sq.subarray(g * NB * 4, (g + 1) * NB * 4), f * NB * 4); r.set(sr.subarray(g * 3, g * 3 + 3), f * 3); for (let i = 0; i <= HAND_R; i++) this.fk(q, r, f, i, off, R[5] / H.refH, wq, wp)
+      const put = (i: number, w: THREE.Quaternion, p: THREE.Quaternion) => p.clone().invert().multiply(w).normalize().toArray().forEach((v, k) => { q[(f * NB + i) * 4 + k] = Math.round(v * 32767) }), up = sipAt(f / c.fps), S = P(11), E = P(12), W = P(13), head = P(5), A = E.distanceTo(S), B = W.distanceTo(E)
+      const T = V().set(S.x + .07, S.y - .2, S.z + .27).lerp(V().set(head.x - .035, head.y - .065, head.z + .155), up), d = T.clone().sub(S), D = Math.min(d.length(), A + B - .01); d.normalize(); const k = (A * A + D * D - B * B) / (2 * A * D), pole = V().set(-.45, -1, -.1); pole.addScaledVector(d, -pole.dot(d)).normalize() // the elbow hangs down and a little out
+      const e = S.clone().addScaledVector(d, A * k).addScaledVector(pole, A * Math.sqrt(1 - k * k)), t1 = turn(E.clone().sub(S), e.clone().sub(S)), u = t1.clone().multiply(Q(11)), t2 = turn(W.clone().sub(E).applyQuaternion(t1), S.clone().addScaledVector(d, D).sub(e)), l = t2.multiply(t1).multiply(Q(12)); put(11, u, Q(10)); put(12, l, u); put(5, new THREE.Quaternion().setFromAxisAngle(V().set(1, 0, 0), -.2 * up).multiply(Q(5)), Q(4))
+    }
+    H.clips.push({ ...c, name: 'drink', n, loop: false, speed: 0 }); return { q, r }
+  }
   private fk(q: Int16Array, r: Float32Array, f: number, i: number, off: THREE.Vector3[], sc: number, wq: Float64Array, wp: Float64Array) {
     const k = (f * this.hd.bones + i) * 4, a = q[k] / 32767, b = q[k + 1] / 32767, c = q[k + 2] / 32767, d = q[k + 3] / 32767
     if (!i) { wq[0] = a; wq[1] = b; wq[2] = c; wq[3] = d; wp[0] = r[f * 3] * sc; wp[1] = r[f * 3 + 1] * sc; wp[2] = r[f * 3 + 2] * sc; return }
@@ -70,6 +86,11 @@ export class Crowd {
   }
   /** Bone transform in character space. */
   boneWorld(av: number, c: Clip, f: number, bone: number, p: THREE.Vector3, q: THREE.Quaternion) { const wq = new Float64Array(this.hd.bones * 4), wp = new Float64Array(this.hd.bones * 3), sc = this.rest[av][0].elements[13] / this.hd.refH; for (let i = 0; i <= bone; i++) this.fk(this.rot[c.id], this.root[c.id], f, i, this.off[av], sc, wq, wp); p.set(wp[bone * 3], wp[bone * 3 + 1], wp[bone * 3 + 2]); q.set(wq[bone * 4], wq[bone * 4 + 1], wq[bone * 4 + 2], wq[bone * 4 + 3]) }
+  /** The middle of the right palm at this moment, in character space. */
+  palm(av: number, a: Anim, o: THREE.Vector3) {
+    const one = (c: Clip, t: number, o: THREE.Vector3) => { frame(c, t, FR, 0); const p = [0, 1].map(i => { const w = new THREE.Vector3(), e = new THREE.Vector3(), q = new THREE.Quaternion(); this.boneWorld(av, c, FR[i] - c.start, HAND_R, w, q); this.boneWorld(av, c, FR[i] - c.start, HAND_R - 1, e, q); return w.addScaledVector(w.clone().sub(e).normalize(), .085) }); return o.lerpVectors(p[0], p[1], FR[2]) }
+    one(a.clip, a.t, o); if (a.k < 1) o.lerp(one(a.prev, a.pt, new THREE.Vector3()), 1 - a.k); return o
+  }
   /** Hip height of a clip's first frame, used to seat riders. */
   hipHeight(av: number, c: Clip): number { return this.root[c.id][1] * this.rest[av][0].elements[13] / this.hd.refH }
   /** Hip height at a moment of a clip. */

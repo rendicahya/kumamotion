@@ -1,4 +1,6 @@
 import { SEASONS, daylight, season } from '../src/core/season'
+import { DRINKS, DROP, TAKE, machineAt, onSale } from '../src/game/vending'
+import { SIP, sipAt } from '../src/gfx/crowd'
 import { complete, suggest } from '../src/core/settings'
 import { describe, expect, it } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
@@ -66,4 +68,11 @@ describe('tiles', () => {
   const wide = () => { const g = new THREE.PlaneGeometry(1000, 1000, 40, 40); g.rotateX(-Math.PI / 2); return g }
   it('keeps every triangle and gives each tile bounds of its own', () => { const g = wide(), l = tiles(g, 200); expect(l.length).toBeGreaterThan(20); expect(l.reduce((s, o) => s + o.index!.count, 0)).toBe(g.index!.count); for (const o of l) expect(o.boundingSphere!.radius).toBeLessThan(200) })
   it('replaces wide meshes only, not those that are shown and hidden by distance', () => { const G = new THREE.Group(), a = new THREE.Mesh(wide()), b = new THREE.Mesh(wide()); b.userData.ranged = true; a.receiveShadow = true; G.add(a, b); splitWide(G, 100); expect(G.children).toContain(b); expect(G.children).not.toContain(a); expect(G.children.length).toBeGreaterThan(20); expect(G.children.filter(o => o !== b).every(o => o.receiveShadow)).toBe(true) })
+})
+describe('vending machines', () => {
+  const pair = [[0, 0, 0, 0], [1.15, 0, 0, 1], [0, 9, Math.PI / 2, 2]]
+  it('serve whoever stands before them, the nearer one first', () => { expect(machineAt(pair, .1, .9)).toBe(pair[0]); expect(machineAt(pair, 1, .9)).toBe(pair[1]); expect(machineAt(pair, .9, 9)).toBe(pair[2]) })
+  it('cannot be used from behind or from afar', () => { expect(machineAt(pair, 0, -.9)).toBeNull(); expect(machineAt(pair, -.9, 9)).toBeNull(); expect(machineAt(pair, 0, 3)).toBeNull() })
+  it('sell warm cans only in the cold months', () => { expect(onSale(false).some(d => d.hot)).toBe(false); expect(onSale(true)).toHaveLength(DRINKS.length) })
+  it('let the can fall, be taken, raised and lowered again', () => { expect(DROP).toBeLessThan(TAKE); expect(sipAt(0)).toBe(0); expect(sipAt(SIP)).toBe(0); expect(sipAt(1.4)).toBe(1); expect(sipAt(2.2)).toBe(0); expect(sipAt(3)).toBe(1) })
 })
