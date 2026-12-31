@@ -23,7 +23,7 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | Key | Action |
 | --- | --- |
 | WASD + mouse | Move, look, drive |
-| Shift / Alt / Space | Sprint / walk slowly / jump, handbrake |
+| Shift / Alt / Space | Sprint, go fast in or on a vehicle / walk slowly / jump, handbrake |
 | F | Enter or leave a vehicle |
 | E | Talk, board a tram or train, buy a drink |
 | Left / right click | Punch / kick |
@@ -32,7 +32,7 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | C, V, Esc | Camera, look back, pause (at the wheel and on two wheels the view goes where the vehicle goes; view, zoom and map settings are kept) |
 | N | Small map (stroll mode) |
 
-On a touch screen: left thumb to walk or steer (push far forward to run), drag on the right to look, pinch to zoom, and buttons for everything else; the line that says what can be done here is a button too.
+On a touch screen: left thumb to walk or steer (push far forward to run, or to cycle fast), drag on the right to look, pinch to zoom, and buttons for everything else; the line that says what can be done here is a button too.
 
 ## Development
 

@@ -15,7 +15,7 @@ const KEYS: Key[] = [
   { id: 'mini', pic: 'mini', act: 'mini', name: ['Peta kecil', 'Small map'], when: d => !d.story },
   { id: 'jump', pic: 'jump', act: 'jump', name: ['Lompat', 'Jump'], when: foot }, { id: 'punch', pic: 'punch', act: 'punch', name: ['Pukul', 'Punch'], when: fight }, { id: 'kick', pic: 'kick', act: 'kick', name: ['Tendang', 'Kick'], when: fight },
   { id: 'enter', pic: 'enter', act: 'enter', name: ['Naik', 'Get in'], when: d => foot(d) && d.near === 'car' }, { id: 'mount', pic: 'ride', act: 'enter', name: ['Naik sepeda', 'Get on the bicycle'], when: d => foot(d) && d.near === 'bike' }, { id: 'start', pic: 'moto', act: 'enter', name: ['Naik motor', 'Get on the motorcycle'], when: d => foot(d) && d.near === 'moto' }, { id: 'exit', pic: 'exit', act: 'enter', name: ['Turun', 'Get out'], when: ride }, { id: 'bell', pic: 'bell', act: 'enter', name: ['Bel dan turun', 'Bell and getting off'], when: d => d.bus },
-  { id: 'gas', pic: 'gas', hold: true, name: ['Gas', 'Accelerate'], when: wheel }, { id: 'brake', pic: 'brake', hold: true, name: ['Rem, mundur', 'Brake, reverse'], when: wheel }, { id: 'hand', pic: 'hand', act: 'hand', hold: true, name: ['Rem tangan', 'Handbrake'], when: wheel },
+  { id: 'gas', pic: 'gas', hold: true, name: ['Gas', 'Accelerate'], when: wheel }, { id: 'boost', pic: 'boost', act: 'boost', hold: true, name: ['Ngebut', 'Go fast'], when: wheel }, { id: 'brake', pic: 'brake', hold: true, name: ['Rem, mundur', 'Brake, reverse'], when: wheel }, { id: 'hand', pic: 'hand', act: 'hand', hold: true, name: ['Rem tangan', 'Handbrake'], when: wheel },
   { id: 'horn', pic: 'horn', act: 'horn', hold: true, name: ['Klakson', 'Horn'], when: ride }, { id: 'radio', pic: 'radio', act: 'radio', name: ['Ganti radio', 'Change station'], when: d => wheel(d) && d.radio }, { id: 'job', pic: 'job', act: 'job', name: ['Kerja taksi', 'Taxi work'], when: d => wheel(d) && d.taxi && d.story }, { id: 'siren', pic: 'siren', act: 'siren', name: ['Sirene', 'Siren'], when: d => wheel(d) && d.cop },
   { id: 'auto', pic: 'auto', name: ['Jalan terus', 'Keep walking'], when: d => foot(d) || d.mode === 'bike' },
 ]
@@ -29,6 +29,10 @@ export class Touch {
       const off = () => { b.classList.remove('in'); this.down.delete(k.id); if (k.hold && k.act) inp.touch.held.delete(k.act) }
       b.addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); b.classList.add('in'); this.down.add(k.id); if (k.id === 'auto') { this.auto = !this.auto; return } if (k.act) { inp.press(k.act); if (k.hold) inp.touch.held.add(k.act) } })
       b.addEventListener('pointerup', e => { e.stopPropagation(); off() }); b.addEventListener('pointercancel', off)
+      if (k.id === 'gas' || k.id === 'boost') { // the thumb slides from one to the other without letting go
+        const pick = (id: string) => { for (const q of KEYS) if (q.id === 'gas' || q.id === 'boost') { const on = q.id === id; q.el!.classList.toggle('in', on); if (on) this.down.add(q.id); else this.down.delete(q.id) } }
+        b.addEventListener('pointermove', e => { e.stopPropagation(); if (!this.down.has('gas') && !this.down.has('boost')) return; const o = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest?.('.b-gas,.b-boost'); if (o) pick(o.classList.contains('b-gas') ? 'gas' : 'boost') }); for (const n of ['pointerup', 'pointercancel'] as const) b.addEventListener(n, () => pick(''))
+      }
     }
     // the line that says what can be done here is a button itself
     this.el.append(hud.prm); hud.prm.addEventListener('pointerdown', e => { e.stopPropagation(); const a = hud.prm.querySelector<HTMLElement>('[data-a]')?.dataset.a; if (a) inp.press(a as Act) })
@@ -52,6 +56,6 @@ export class Touch {
     const T = this.inp.touch, S = this.stick, R = this.r; let x = 0, y = 0, run = false; if (S) { const l = Math.hypot(S.dx, S.dy) / R, k = l < .14 ? 0 : Math.min(1, (l - .14) / .8) / l; x = S.dx / R * k; y = -S.dy / R * k; run = l > 1.4 && y > .5 }
     this.base.classList.toggle('in', !!S); this.base.classList.toggle('run', run); if (S) { const m = Math.min(1, R * 1.05 / (Math.hypot(S.dx, S.dy) || 1)); this.base.style.left = S.x + 'px'; this.base.style.top = S.y + 'px'; this.knob.style.transform = `translate(${S.dx * m}px,${S.dy * m}px)` } else if (this.base.style.left) { this.base.style.left = this.base.style.top = this.knob.style.transform = '' }
     if (this.auto) y = 1; KEYS.find(k => k.id === 'auto')!.el!.classList.toggle('lit', this.auto)
-    T.y = d.mode === 'car' ? 0 : y; T.x = d.mode === 'foot' || d.bus ? x : Math.sign(x) * Math.abs(x) ** 1.35; T.gas = d.mode === 'car' ? (this.down.has('gas') ? 1 : 0) - (this.down.has('brake') ? 1 : 0) : y; if (run) T.held.add('sprint'); else T.held.delete('sprint')
+    T.y = d.mode === 'car' ? 0 : y; T.x = d.mode === 'foot' || d.bus ? x : Math.sign(x) * Math.abs(x) ** 1.35; T.gas = d.mode === 'car' ? (this.down.has('gas') || this.down.has('boost') ? 1 : 0) - (this.down.has('brake') ? 1 : 0) : y; if (run) T.held.add('sprint'); else T.held.delete('sprint'); if (run || this.down.has('boost')) T.held.add('boost'); else T.held.delete('boost')
   }
 }

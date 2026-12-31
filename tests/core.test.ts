@@ -4,7 +4,7 @@ import { SIP, sipAt } from '../src/gfx/crowd'
 import { complete, suggest } from '../src/core/settings'
 import { describe, expect, it, vi } from 'vitest'
 import { Path, rng, segDist, wrapPi } from '../src/core/mathx'
-import { Body, FALLEN, SPECS, STAND, carVsCar } from '../src/sim/carphys'
+import { Body, FALLEN, SPECS, STAND, carVsCar, town } from '../src/sim/carphys'
 import type { ModelInfo } from '../src/gfx/fleet'
 import { Weather } from '../src/sim/weather'
 import { MOTO, withMotos, type World } from '../src/world/data'
@@ -31,6 +31,8 @@ describe('vehicle physics', () => {
   it('stays calm at speed: a short touch of the key turns it only a little', () => { const b = new Body('hatch', info, SPECS.hatch); b.place(flat, 0, 0, 0); b.vz = 25; drive(b, .14, .4, 1); drive(b, 2, .4, 0); expect(b.yaw).toBeGreaterThan(.03); expect(b.yaw).toBeLessThan(.1) })
   it('swings its tail out with the handbrake and catches itself again', () => { const b = new Body('ae86', info, SPECS.ae86), side = () => Math.abs(Math.atan2(b.vx * Math.cos(b.yaw) - b.vz * Math.sin(b.yaw), b.speed)); b.place(flat, 0, 0, 0); b.vz = 15; drive(b, .9, .5, 1, true); expect(side()).toBeGreaterThan(.4); drive(b, 1.2, .5, 0); expect(side()).toBeLessThan(.05) })
   it('holds a bend instead of counting it twice: the sideways pull is what the path asks for', () => { const b = new Body('hatch', info, SPECS.hatch); b.place(flat, 0, 0, 0); b.vz = 12; drive(b, .8, .5, 1); const vx = b.vx, vz = b.vz, w = b.w; b.step(1 / 60, { throttle: .5, steer: 1, hand: false }, flat); expect(Math.hypot(b.vx - vx, b.vz - vz) * 60 / (w * Math.hypot(vx, vz))).toBeGreaterThan(.85) })
+  it('keeps to town speed without the key for going fast, on the level, uphill and down, and eases back to it', () => {
+    for (const m of Object.keys(SPECS)) for (const k of m === 'bicycle' ? [0, .03] : [0, .1, -.1]) { const S = SPECS[m], w = { ...flat, groundAt: (_: number, z: number) => z * k } as unknown as World, b = new Body(m, info, S), go = (s: number, easy: boolean) => { for (let t = 0; t < s; t += 1 / 60) b.step(1 / 60, { throttle: 1, steer: 0, hand: false, easy }, w) }; b.place(w, 0, 0, 0); go(16, true); expect(b.speed, m + k).toBeGreaterThan(town(S)[0] * .8); expect(b.speed, m + k).toBeLessThan(town(S)[0] * 1.06); if (k) continue; go(8, false); expect(b.speed, m).toBeGreaterThan(town(S)[0] * 1.5); go(16, true); expect(b.speed, m).toBeLessThan(town(S)[0] * 1.1) } })
   it('separates overlapping cars and conserves momentum', () => { const a = new Body('hatch', info, SPECS.hatch), b = new Body('hatch', info, SPECS.hatch); a.place(flat, 0, 0, 0); b.place(flat, 0, 4, 0); a.vz = 10; const i = carVsCar(a, b)!; expect(i.v).toBeGreaterThan(5); expect(a.vz + b.vz).toBeCloseTo(10, 5); expect(b.vz).toBeGreaterThan(a.vz) })
 })
 describe('motorcycles', () => {
@@ -55,6 +57,7 @@ const rig = async (stroll: boolean) => {
 describe('moving about', () => {
   it('is as fast while strolling as in the story: walking, running and sprinting', async () => {
     for (const [held, v] of [['walk', 1.4], ['', 3.15], ['sprint', 5.9]] as const) for (const stroll of [false, true]) { const { p, inp } = await rig(stroll); for (let i = 0; i < 120; i++) p.update(1 / 60, inp({ my: 1 }, held), 0); expect(Math.hypot(p.vx, p.vz)).toBeCloseTo(v, 1) } })
+  it('goes fast in a car, on a motorcycle and on a bicycle only while Shift is held', async () => { for (const model of ['hatch', 'moto', 'bicycle']) { const { p, inp } = await rig(true), b = new Body(model, info, SPECS[model]), v = { model, kind: 'player', body: b, ctl: {} } as never as NonNullable<typeof p.car>, top = (...held: string[]) => { b.place(flat, 0, 0, 0); for (let i = 0; i < 720; i++) { p.update(1 / 60, inp({ my: 1, gas: 1 }, ...held), 0); b.step(1 / 60, v.ctl, flat) } return b.speed }; p.car = v; p.mode = 'car'; const slow = top(); expect(slow).toBeCloseTo(town(b.spec)[0], 0); expect(top('sprint', 'boost')).toBeGreaterThan(slow * 1.7); b.place(flat, 0, 0, 0); p.update(1 / 60, inp({}, 'boost'), 0); expect(v.ctl.throttle).toBe(0) } })
   it('turns the view with the mouse on foot, and with the vehicle on a bicycle, a motorcycle or in a car', async () => {
     for (const stroll of [false, true]) for (const view of [0, 1]) for (const model of ['', 'bicycle', 'moto', 'hatch'] as const) { if (stroll && model === 'hatch') continue
       const { p, cam, s, inp } = await rig(stroll); s.cams.stroll.view = view; if (model) { const b = new Body(model, info, SPECS[model]); b.place(flat, 0, 0, .7); p.car = { model, body: b } as never; p.mode = 'car'; p.follow() } cam.update(1 / 60, inp(), p); const yaw = cam.yaw, pitch = cam.pitch
