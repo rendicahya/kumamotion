@@ -60,7 +60,7 @@ vec3 beams(vec3 p,vec3 n){ vec3 s=vec3(0.); for(int i=0;i<BEAMS;i++){ if(uHL[i].
 #ifdef PROBE
 uniform samplerCube uCube; uniform vec4 uCubeP;
 // the surroundings as seen from the camera; a: how far to trust them here
-float cubeR(vec3 d){ return textureLod(uCube,d,2.6).a; }
+float cubeR(vec3 d){ return textureLod(uCube,d,3.4).a; }
 vec4 street(vec3 d,float rough){ vec3 o=vWP-uCubeP.xyz, q=d; float oo=dot(o,o); if(oo>.25){ float b=dot(o,d); for(int i=0;i<2;i++){ float r=cubeR(q); q=o+d*(sqrt(max(b*b-oo+r*r,.01))-b); } } // each point of the cube keeps its distance, so that it can be found from where the surface is
  float w=max(length(dFdx(d)),length(dFdy(d))); return vec4(min(textureLod(uCube,q,max(7.*rough*(1.7-.7*rough),log2(max(w*90.,1.)))).rgb,vec3(9.)),uCubeP.w*(1.-smoothstep(35.,85.,sqrt(oo)))); }
 #endif

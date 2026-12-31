@@ -1,6 +1,5 @@
 // Building kit for shops that can be entered: a frame of its own along the shop front, walls with real openings, clear and frosted glass, shelves, cold cases, tills, the fittings of small shops, and one shared sheet of goods and lettering (tools/14-stores.mjs).
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
 import { rng } from '../core/mathx'
 import SHEET from '../data/stores.json'
 import { ranged } from '../gfx/range'
@@ -11,6 +10,7 @@ import type { Collider } from './collide'
 import type { World } from './data'
 import { Face, type P2, type P3 } from './face'
 import type { LampSpot } from './lightmap'
+import { storeSheet } from './inside'
 import { parkKit } from './parkkit'
 export const C = { white: [.93, .93, .92], char: [.13, .13, .135], steel: [.72, .73, .73], light: [1, .99, .95], warm: [1, .84, .6], oak: [.86, .68, .47], red: [.78, .06, .1], grey: [.6, .61, .61] } satisfies Record<string, RGB> as Record<'white' | 'char' | 'steel' | 'light' | 'warm' | 'oak' | 'red' | 'grey', RGB>
 export const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k], hex = (s: string): RGB => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255) as RGB
@@ -134,4 +134,4 @@ export function shopKit(w: World, col: Collider, mats: CityMaterials, decal: THR
   return { group, lamps, R, pick, under, row, M, loc, YAW, Y, look, layer, use, out, at, face, box, slab, wall, pen, post, put, flat, rect, ground, pane, window, goods, tags, stock, gondola, cold, island, crates, hang, clerk, till, tillU, spots, tubes, trolleys, baskets, fit, shop, escalator, room, finish, HEAD, get g() { return q.g }, get s() { return q.s }, get sg() { return q.sg }, PL }
 }
 let mat: Promise<THREE.MeshStandardMaterial> | null = null
-const sheet = () => mat ??= loadTex('tex/stores.webp', { srgb: true, aniso: 16 }).then(t => signMaterial(t))
+const sheet = () => mat ??= storeSheet().then(t => signMaterial(t))

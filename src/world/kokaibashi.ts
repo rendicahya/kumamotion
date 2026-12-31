@@ -2,7 +2,7 @@
 // Laid out in metres along the road (s, from the scramble crossing southwards) and across it (e, positive towards the east, upstream), measured in the GSI aerial photo; details after press photos of 2013 and 2016 and street photos of 2026.
 // Guesses: what the direction boards say, the stones with the bridge's name at its four corners, the thickness of the girder.
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
+import { storeSheet } from './inside'
 import { Path, clamp, hash, rng } from '../core/mathx'
 import SHEET from '../data/stores.json'
 import { ranged } from '../gfx/range'
@@ -193,6 +193,6 @@ export function buildKokaibashi(w: World, col: Collider, mats: CityMaterials, de
       const N = (v: P3, q: number): P3 => { const l = Math.hypot(v[0] - p[0], v[2] - p[1]) || 1, u = Math.sqrt(1 - q * q); return [(v[0] - p[0]) / l * u, q, (v[2] - p[1]) / l * u] }, up = [-.25, .2, .55, .85]; for (let m = 0; m < 3; m++) for (let j = 0; j < n; j++) { const f = (j + 1) % n, A = cut[m][j], B = cut[m][f], C = cut[m + 1][f], E = cut[m + 1][j]; g.quadN([A, B, C, E], [N(A, up[m]), N(B, up[m]), N(C, up[m + 1]), N(E, up[m + 1])], [j * .3, m * .3, j * .3 + .3, m * .3, j * .3 + .3, m * .3 + .3, j * .3, m * .3 + .3], c, L.concrete); if (m === 2) g.tri(mid, E, C, c, L.concrete) } }
     const m = meshOf(g.build(), mats.solid, false); if (m) group.add(ranged(m, 300)) }
   B.into(group, mats.solid, true); F.into(group, mats.solid, true, 460); D.into(group, decal, false, 900)
-  void loadTex('tex/stores.webp', { srgb: true, aniso: 16 }).then(t => { const m = meshOf(sg.build(), signMaterial(t), false); if (m) group.add(ranged(m, 420)) }).catch(() => { /* the bridge stands without its boards */ })
+  void storeSheet().then(t => { const m = meshOf(sg.build(), signMaterial(t), false); if (m) group.add(ranged(m, 420)) }).catch(() => { /* the bridge stands without its boards */ })
   return { group, lamps }
 }

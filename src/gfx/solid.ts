@@ -79,6 +79,10 @@ if(L==19){ // hollow concrete blocks, streaked by rain from the top
 if(L==20){ // clipped evergreen hedge
  vec2 uv=vU*vec2(1.1,1.3); vec3 t1=texture(mA,vec3(uv,3.)).rgb,t2=texture(mA,vec3(uv.yx*2.3+.37,3.)).rgb; vec4 q=REL(vec3(uv,3.)); float g=dot(t1,vec3(.33))*.6+dot(t2,vec3(.33))*.4,c2=vn(vWP.xz*3.1+vWP.y*2.3); col=mix(vc,vec3(dot(vc,vec3(.33))),.15)*clamp(pow(g/.13,2.4),.1,2.4)*(.3+.75*c2)*(.62+.3*vn(vWP.xz*9.+vWP.y*8.))*vec3(.92,.86,.8); sN=vec3((q.xy*2.-1.)*1.6,1.); sR=.85; wetK*=.12; }
 if(L!=15&&L!=17&&L!=21) col*=.86+.22*fbm2(vWP.xz*.5+vWP.y*.7);
+#ifndef LITE
+if((L==6||L==10||L==12)&&abs(vWN.y)<.5&&envS.a>.05){ // out in the weather: rain marks, a dark foot, some green in the damp
+ float al=dot(vWP.xz,normalize(vec2(-vWN.z,vWN.x)+1e-4)), rn=vn(vec2(al*1.9,vWP.y*.23))*.45+vn(vec2(al*8.3,vWP.y*.4+5.))*.55, op=smoothstep(.05,.3,envS.a), d=smoothstep(.5,.85,rn)*.4*op, ft=smoothstep(.9,.0,hAG+.6*vn(vec2(al*2.7,3.))-.2)*step(-.5,hAG)*op; col=mix(col,col*vec3(.52,.5,.45),d); col=mix(col,col*vec3(.52,.56,.42),ft*.65); }
+#endif
 { float px=max(length(dFdx(vWP.xz)),length(dFdy(vWP.xz))); if(uLeafS>0.&&L<=12&&vWN.y>.9&&abs(hAG)<.7&&hR.g<1.){ vec4 lf=leaves(vWP.xz,(vWP.xz-uMap.xy)*uMap.zw,.85,px); col=mix(col,lf.rgb,lf.a); sR=mix(sR,.8,lf.a); } }
 diffuseColor.rgb=col;`,
     rough: 'roughnessFactor=sR;',
