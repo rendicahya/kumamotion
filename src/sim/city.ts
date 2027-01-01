@@ -6,7 +6,7 @@ import type { Fleet, ModelName, VehVisual } from '../gfx/fleet'
 import type { Collider } from '../world/collide'
 import { MOTO, type World } from '../world/data'
 import { below } from '../world/zones'
-import { Body, FALLEN, SPECS, STAND, carVsCar, type Controls, type Impact } from './carphys'
+import { Body, FALLEN, SOUND, SPECS, STAND, carVsCar, type Controls, type Impact } from './carphys'
 import type { Dir, Leg, RoadNet } from './net'
 import type { Signals } from './signals'
 export type Kind = 'ai' | 'parked' | 'dyn' | 'player' | 'police'
@@ -19,7 +19,7 @@ export const LABEL: Record<string, string> = { keitruck: 'Higo Kei Truck', hatch
 export class Tram { /** how long something has been in its way */ stall = 0; /** seconds for which it still moves on past it */ pass = 0; d: number; v = 0; dwell = 0; last = -1; ring = 0; constructor(public path: Path, readonly model: 'tramA' | 'tramB' | 'rail' | 'jr' | 'busE', d: number, readonly line: number) { this.d = d } step?(dt: number, city: City): void; /** called after its state was put back */ resume?(): void; readonly tint?: [number, number, number]; /** how it is drawn, if not as a tram */ readonly vis?: VehVisual; /** a bus one can walk about in */ readonly cabin?: boolean; exit: [number, number] | null = null; leaves = false; parts: { pos: THREE.Vector3; yaw: number; half: number }[] = [] }
 const WHITE: [number, number, number] = [1, 1, 1], G = 16, Y = new THREE.Vector3(0, 1, 0)
 export class City {
-  all: Vehicle[] = []; readonly trams: Tram[] = []; movers: Mover[] = []; private grid = new Map<number, Mover[]>(); private parkGrid = new Map<number, Vehicle[]>(); private R = rng(2024); private nid = 1; private filled = false; density = 1; wet = 0; night = 0
+  all: Vehicle[] = []; readonly trams: Tram[] = []; movers: Mover[] = []; private grid = new Map<number, Mover[]>(); private parkGrid = new Map<number, Vehicle[]>(); private R = rng(2024); private nid = 1; private filled = false; density = 1; /** strolling: the player's vehicle does not break down */ calm = false; wet = 0; night = 0
   private tramStops: number[][] = []; private tramSig: { d: number; it: number; ph: number }[][] = []; private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private sph = new THREE.Sphere()
   constructor(readonly w: World, readonly col: Collider, readonly net: RoadNet, readonly sig: Signals, readonly fleet: Fleet, private q: QualityProfile, public hooks: Hooks) {
     for (const [x, z, r, occ] of w.j.parked) { const roll = this.R(); if (!occ && roll > .25) continue; const v = this.make(this.pick(true), 'parked'); if (net.laneGap(x, z, r, v.body.info.L / 2, v.body.info.w / 2) < 1.05) continue; v.body.place(w, x, z, r); if (v.body.spec.two) { v.body.roll = STAND; v.body.orient(w, 1) } this.sync(v, 0); this.parkAdd(v) }
@@ -100,7 +100,7 @@ export class City {
     const sec = t.model === 'tramA' ? [[0, 0, 6.2]] : [[4.75, 0, 4.65], [-4.75, 1, 4.65]]; t.parts = sec.map(([o, rev, h], i) => { const a = this.tramPt(t.path, t.d + o + 2.6), b = this.tramPt(t.path, t.d + o - 2.6), pos = t.parts[i]?.pos ?? new THREE.Vector3(); pos.set((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2); pos.y = this.w.groundAt(pos.x, pos.z) + .02; return { pos, yaw: Math.atan2(a[0] - b[0], a[1] - b[1]) + (rev ? Math.PI : 0), half: h } }) }
   private tramPt(p: Path, d: number): number[] { const o = p.at(d); if (d < 0) { o[0] += o[2] * d; o[1] += o[3] * d } else if (d > p.length) { o[0] += o[2] * (d - p.length); o[1] += o[3] * (d - p.length) } return o }
   // ------------------------------------------------------------ frame
-  private hitDyn(v: Vehicle, i: Impact, o: Vehicle | null) { if (i.v > 1.4) { const k = i.v * i.v * (o ? .12 : .13); v.body.hp = Math.max(0, v.body.hp - k * (v.kind === 'player' ? .55 : 1)); v.vis.dmg = clamp(1 - v.body.hp / 100, 0, 1) * .9; this.hooks.sparks(i.x, i.y, i.z, Math.min(26, i.v * 2.2), 'spark') } this.hooks.impact(v, i, o) }
+  private hitDyn(v: Vehicle, i: Impact, o: Vehicle | null) { if (i.v > 1.4) { const k = i.v * i.v * (o ? .12 : .13); v.body.hp = Math.max(this.calm && v.kind === 'player' ? SOUND : 0, v.body.hp - k * (v.kind === 'player' ? .55 : 1)); v.vis.dmg = clamp(1 - v.body.hp / 100, 0, 1) * .9; this.hooks.sparks(i.x, i.y, i.z, Math.min(26, i.v * 2.2), 'spark') } this.hooks.impact(v, i, o) }
   sync(v: Vehicle, dt: number) { const b = v.body; v.vis.pos.set(b.x, b.y + b.lift + b.bounce, b.z); if (b.lift || v.vis.sus) (v.vis.sus ??= [0, 0, 0, 0]).fill(-b.lift); v.vis.quat.copy(b.quat); v.vis.still = v.kind === 'parked'; v.vis.steer = b.steer; v.vis.spin = b.spin; v.vis.brake = v.kind === 'parked' ? 0 : b.brake; v.vis.head = v.kind === 'parked' || (v.kind === 'dyn' && !v.cop) ? 0 : this.night > .25 || this.wet > .5 ? 1 : 0; if (v.kind === 'dyn') v.vis.ind = v.crashT > 0 ? 2 : 0; v.crashT = Math.max(0, v.crashT - dt) }
   update(dt: number, px: number, pz: number, cam: THREE.Camera) {
     for (const t of this.trams) if (t.step) t.step(dt, this); else this.runTram(t, dt)
@@ -115,12 +115,14 @@ export class City {
   extra(v: Vehicle) { return v.cop ? { model: 'lightbar' as const, y: v.body.info.h - .02, z: -.1 } : v.taxi ? { model: 'taxiLamp' as const, y: v.body.info.h - .02, z: -.1 } : undefined }
   /** Trains standing in the yard. */
   still: VehVisual[] = []
+  /** The car whose driver's eyes one sees through. */
+  inside: Vehicle | null = null
   /** Bicycles ridden by people, refreshed every step by the crowd. */
   extras: VehVisual[] = []
-  /** Where a bicycle or a motorcycle stands that anyone may take. */
-  stands(m: 'bicycle' | 'moto'): [number, number][] { const o: [number, number][] = []; for (const l of this.parkGrid.values()) for (const v of l) if (v.model === m && !v.locked) o.push([v.body.x, v.body.z]); for (const v of this.all) if (v.model === m && v.kind === 'dyn' && !v.locked) o.push([v.body.x, v.body.z]); return o }
+  /** Where a bicycle, a motorcycle or a car stands that anyone may take. */
+  stands(m: 'bicycle' | 'moto' | 'car'): [number, number][] { const o: [number, number][] = [], is = (v: Vehicle) => !v.locked && (m === 'car' ? !v.body.spec.two : v.model === m); for (const l of this.parkGrid.values()) for (const v of l) if (is(v)) o.push([v.body.x, v.body.z]); for (const v of this.all) if (v.kind === 'dyn' && is(v)) o.push([v.body.x, v.body.z]); return o }
   /** A rider came off: leave the bicycle lying in the road. */
   dropBike(v: VehVisual, yaw: number) { const b = this.make('bicycle', 'parked'); b.vis.a.copy(v.a); b.vis.b.copy(v.b); b.body.place(this.w, v.pos.x, v.pos.z, yaw); b.body.roll = FALLEN; b.body.orient(this.w, 1); this.sync(b, 0); this.parkAdd(b) }
-  draw(cam: THREE.Camera) { const f = this.fleet; f.begin(cam); for (const v of this.extras) f.push(v); for (const v of this.all) f.push(v.vis, this.extra(v)); for (const v of this.parkNear(cam.position.x, cam.position.z, 190)) if (v.model !== 'bicycle' || Math.hypot(v.body.x - cam.position.x, v.body.z - cam.position.z) < 75) f.push(v.vis, this.extra(v)); for (const t of this.trams) if (t.vis) f.push(t.vis); else for (const p of t.parts) { this.tv.model = t.model as ModelName; this.tv.pos.copy(p.pos); this.tv.quat.setFromAxisAngle(Y, p.yaw); this.tv.head = this.night > .25 ? 1 : .25; this.tv.brake = t.v < .5 ? 1 : 0; this.tv.b.setRGB(...(t.tint ?? WHITE)); f.push(this.tv) } for (const v of this.still) f.push(v); f.end() }
+  draw(cam: THREE.Camera) { const f = this.fleet; f.begin(cam); for (const v of this.extras) f.push(v); for (const v of this.all) if (v === this.inside) f.inside(v.vis, Math.abs(v.body.speed) * 3.6); else f.push(v.vis, this.extra(v)); for (const v of this.parkNear(cam.position.x, cam.position.z, 190)) if (v.model !== 'bicycle' || Math.hypot(v.body.x - cam.position.x, v.body.z - cam.position.z) < 75) f.push(v.vis, this.extra(v)); for (const t of this.trams) if (t.vis) f.push(t.vis); else for (const p of t.parts) { this.tv.model = t.model as ModelName; this.tv.pos.copy(p.pos); this.tv.quat.setFromAxisAngle(Y, p.yaw); this.tv.head = this.night > .25 ? 1 : .25; this.tv.brake = t.v < .5 ? 1 : 0; this.tv.b.setRGB(...(t.tint ?? WHITE)); f.push(this.tv) } for (const v of this.still) f.push(v); f.end() }
 }
 const A1 = [0, 0, 0, 0], A2 = [0, 0, 0, 0]

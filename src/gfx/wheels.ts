@@ -19,7 +19,7 @@ export const WHEELS: Record<string, WheelStyle> = {
   ae86: { w: .185, rim: .67, n: 8, ra: .28, rb: .86, w0: .013, w1: .013, flare: .008, fa: .42, fb: .5, c: [.36, .36, .37], lip: [1, 1, 1], nuts: 4, cap: .15, capH: .016, capC: [.8, .8, .8] },
   crown: { w: .195, rim: .69, n: 12, ra: .34, rb: .9, w0: .012, w1: .014, flare: .008, fa: .62, fb: .8, c: [1, 1, 1], nuts: 5, cap: .17, capH: .01 },
 }
-class Lathe {
+export class Lathe {
   readonly m: RawMesh = { p: [], n: [], u: [], c: [], r: [], i: [] }
   /** Four corners in any order round the quad, turned to face the side its normals point to. */
   quad(q: P3[], ns: P3[], c: C3, role: number) {

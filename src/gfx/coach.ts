@@ -1,7 +1,7 @@
 // Hand-built bus and tram bodies in the same vertex format as the packed cars.
 export interface RawMesh { p: number[]; n: number[]; u: number[]; c: number[]; r: number[]; i: number[] }
 type C3 = [number, number, number]; type Cell = { c: C3; r: number }
-export const ROLE = { tex: 0, paint: 1, paint2: 2, glass: 3, light: 4, chrome: 5, sign: 6, window: 7 } as const
+export const ROLE = { tex: 0, paint: 1, paint2: 2, glass: 3, light: 4, chrome: 5, sign: 6, window: 7, /** matt things in a car one sits in, and its instruments */ inside: 8, dial: 9 } as const
 const raw = (): RawMesh => ({ p: [], n: [], u: [], c: [], r: [], i: [] })
 class VB {
   constructor(readonly m: RawMesh) {}

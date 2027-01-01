@@ -13,6 +13,8 @@ export const SPECS: Record<string, Spec> = {
 }
 /** How far a bicycle or motorcycle leans on its stand, and lying on its side. */
 export const STAND = .09, FALLEN = 1.3
+/** What is left of a vehicle at the least while strolling, where none breaks down: dented, but it neither smokes nor stops. */
+export const SOUND = 40
 /** easy: the player without the key for going fast: pulls away gently and stays at town speed */
 export interface Controls { throttle: number; steer: number; hand: boolean; easy?: boolean }
 /** Town speed in m/s, and how briskly it is reached: about 45 km/h in a car, 40 on a motorcycle or in something heavy, 16 on a bicycle. */
