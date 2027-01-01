@@ -1,7 +1,7 @@
 // Inside SAKURA MACHI Kumamoto: four storeys to walk through, laid out after the mall's own floor maps of autumn 2026 (mallplan.json): main court, concourse with its long void, shops, dining floor, cinema lobby, red bus platform.
 // The plan is the real one; heights, exact widths and what stands on the shelves are estimates after photos.
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
+import { lateTex } from '../core/assets'
 import { rng } from '../core/mathx'
 import SHEET from '../data/mall.json'
 import PLAN from '../data/mallplan.json'
@@ -281,7 +281,7 @@ export function buildMall(w: World, col: Collider, mats: CityMaterials, lite: bo
   lane([[40, 29.4, -1], [64, 29.2, -1], [74.5, 29.4, -1], [78, 32.4, -1], [97.2, 32.4, -1]], .4, 4); lane([[13.2, 10.9, -1], [50, 10.8, -1], [80, 10.8, -1], [116, 10.8, -1]], .5, 4); lane([[97.4, 12, -1], [97.4, 44, -1], [97.4, 73, -1]], .4, 3); lane([[20.6, 55.4, -1], [50, 55.4, -1], [77, 55.4, -1], [97, 55.4, -1]], .5, 4); lane([[20.7, 80, -1], [20.7, 60, -1], [20.6, 40, -1]], .3, 2); lane([[77.3, 80, -1], [77.3, 50, -1], [77.3, 30, -1], [77.3, 12, -1]], .4, 3); lane([[12.6, 12, -1], [13, 24, -1], [13.2, 36, -1]], .3, 2); lane([[32.8, 21.4, -1], [32.8, 40, -1], [32.8, 54, -1]], .2, 2)
   { const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pn.p), 3)); m.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pn.n), 3)); m.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pn.c), 4)); m.setIndex(pn.i); const o = new THREE.Mesh(m, stdMat({ vertexColors: true, roughness: .06, transparent: true, side: THREE.DoubleSide, depthWrite: false }, { key: 'mallglass', wet: 0, snow: 0 })); o.renderOrder = 4; o.matrixAutoUpdate = false; near(o) }
   if (name) sheets[0].rect(name.x, name.y, name.z, 6.3, .79, name.nx, name.nz, PL.name, .8)
-  void loadTex(lite ? 'lite/mall.webp' : 'tex/mall.webp', { srgb: true, aniso: 16 }).then(t => { const m = signMaterial(t); for (const S of sheets) near(meshOf(S.build(), m, false)) }).catch(() => { /* the mall stands without its lettering */ })
+  void lateTex(lite ? 'lite/mall.webp' : 'tex/mall.webp', { srgb: true, aniso: 16 }).then(t => { const m = signMaterial(t); for (const S of sheets) near(meshOf(S.build(), m, false)) }).catch(() => { /* the mall stands without its lettering */ })
   void TERRACE; return { group, lamps: [] }
 }
 const CLOTH: RGB[] = [[.13, .16, .24], [.42, .14, .19], [.78, .71, .59], [.55, .56, .58], [.14, .14, .15], [.85, .83, .79], [.3, .36, .28], [.65, .46, .35], [.2, .35, .48], [.9, .88, .84], [.48, .42, .52], [.72, .28, .18], [.86, .74, .4], [.6, .7, .72]]

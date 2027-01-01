@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { STAMPS, STORIES } from '../src/game/missions'
 import { chirp, synthBell } from '../src/core/bellsynth'
 import { BEAT, CrossBells, SITES, type Speaker } from '../src/sim/crossbell'
-import { packWorld, readGround, unpackWorld, writeGround } from '../src/core/pack'
+import { packWorld, readGrid, readGround, readPatch, unpackWorld, writeGround } from '../src/core/pack'
+import { FINE, GRID, TILE, crop, tileName, tilesBeyond, tilesOf, unbundle } from '../src/core/tiles'
 import { RoadNet } from '../src/sim/net'
 import { Signals } from '../src/sim/signals'
 import { World, type WorldJson } from '../src/world/data'
@@ -65,6 +66,21 @@ describe('tight storage', () => {
     const back = (b: Uint8Array) => { const o = new Int16Array(n * m); readGround(new Uint8Array(b).buffer, (y, r) => o.set(r, y * n)); return o }, o = back(writeGround(h, n, m, fine, slack)); o.forEach((v, i) => { if (fine[(Math.floor(i / n) >> 4) * 4 + (i % n >> 4)]) expect(Math.abs(v - h[i])).toBeLessThanOrEqual(slack[i]) }); expect(Math.max(...o)).toBeGreaterThan(9000)
     expect(unpackWorld(new Uint8Array(packWorld(w.j)).buffer)).toEqual(w.j); expect(() => packWorld({ ...w.j, curbs: [[1.234, 5]] })).toThrow()
   })
+})
+describe('the city in squares', () => {
+  const open = async (f: string) => unbundle(new Blob([readFileSync('public/' + f)])), raw = async (b: Blob) => { const u = gunzipSync(new Uint8Array(await b.arrayBuffer())); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer }
+  it('covers the same grid as the whole files, each part of it once', () => {
+    expect(GRID).toEqual({ x0: w.j.x0, z0: w.j.z0, nx: w.j.nx, nz: w.j.nz, s: w.j.s })
+    for (const size of [1536, 1152, 960]) for (const [x, z] of [[-117, -35], [3900, -1400], [1300, -3100], [-5000, 9000]]) { const c = crop({ x, z, size }), own = tilesOf(c), all = [...own.map(t => tileName(...t)), ...tilesBeyond(c)]; expect(new Set(all).size).toBe(all.length); expect(all.length).toBe(Math.ceil(c.N / TILE) * Math.ceil(c.NZ / TILE)); for (const i of [c.i0, c.i0 + c.M - 1]) for (const j of [c.j0, c.j0 + c.M - 1]) expect(own.some(t => t[0] === Math.floor(i / TILE) && t[1] === Math.floor(j / TILE))).toBe(true) }
+  })
+  it('holds the same ground, water and roads', async () => {
+    const r = readGrid(await raw((await open('tile/rough.bin'))[0])), sharp = (await import('sharp')).default, road = await sharp('public/lite/splatA.webp', { limitInputPixels: false }).raw().toBuffer(), N = w.j.nx
+    for (const [ti, tj] of [[2, 6], [4, 5], [3, 1], [9, 8], [0, 0]]) { const b = await open(tileName(ti, tj)), X = ti * TILE, Y = tj * TILE, W = Math.min(TILE, N - X), T = Math.min(TILE, w.j.nz - Y); let worst = 0
+      readPatch(await raw(b[0]), { c: r.h, n: r.n, m: r.m, x: X, y: Y }, (y, l) => { for (let x = 0; x < W; x++) worst = Math.max(worst, Math.abs(l[x] - w.h[(Y + y) * N + X + x])) }); expect(worst).toBeLessThanOrEqual(5)
+      const s = new Int16Array(await raw(b[1])); expect(s.length).toBe(W * T); let bad = 0; for (let y = 0; y < T; y++) for (let x = 0, v = 0; x < W; x++) if ((v += s[y * W + x]) !== w.wy[(Y + y) * N + X + x]) bad++; expect(bad).toBe(0)
+      const { data, info } = await sharp(new Uint8Array(await b[2].arrayBuffer())).raw().toBuffer({ resolveWithObject: true }); expect([info.width, info.height]).toEqual([W, T]); let off = 0; for (let y = 0; y < T; y++) for (let x = 0; x < W * 3; x++) off = Math.max(off, Math.abs(data[y * W * 3 + x] - road[((Y + y) * N + X) * 3 + x])); expect(off).toBeLessThanOrEqual(3)
+      for (const [i, k] of [[3, FINE.land], [4, FINE.photo]] as const) { const m = await sharp(new Uint8Array(await b[i].arrayBuffer())).metadata(); expect([m.width, m.height]).toEqual([W * k, T * k]) } }
+  }, 30000)
 })
 describe('files for the light settings', () => {
   it('has a half-size copy of every image they replace', async () => {

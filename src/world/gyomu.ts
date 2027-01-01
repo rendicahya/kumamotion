@@ -1,6 +1,6 @@
 // The supermarket on the ground floor of the car park beside Sakuramachi (Gyōmu Super, Karashima-kōen branch), with a sales floor to walk into, and the open car park above it. Outside after street and press photos, inside after photos of the opening in 2020.
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
+import { lateTex } from '../core/assets'
 import { rng } from '../core/mathx'
 import SHEET from '../data/gyomu.json'
 import { ranged } from '../gfx/range'
@@ -135,6 +135,6 @@ export function buildGyomu(w: World, col: Collider, mats: CityMaterials, decal: 
   w.j.arcades.push({ l: [...M(0, 0), ...M(BAY, 0), ...M(BAY, OUT), ...M(WEST, OUT), ...M(WEST, 0), ...M(S0, 0), ...M(S0, N1), ...M(0, N1)], t: Y(3.7) }); w.spots.push(...([[-11.6, -3.4], [-18, -2.4]] as P2[]).map(([u, v]) => { const p = M(u, v); return { x: p[0], z: p[1], nx: -E[1], nz: E[0], tram: true } }))
   for (const o of [meshOf(g.build(), mats.solid)]) if (o) group.add(ranged(o, 1600)); const im = meshOf(n.build(), mats.solid, false); if (im) group.add(ranged(im, 75)); const dm = meshOf(dg.build(), decal, false); if (dm) group.add(ranged(dm, 400)); const ve = meshOf(sg.build(), mats.sign, false); if (ve) group.add(ranged(ve, 60))
   { const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pn.p), 3)); m.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pn.n), 3)); m.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pn.c), 4)); m.setIndex(pn.i); const o = new THREE.Mesh(m, stdMat({ vertexColors: true, roughness: .08, transparent: true, side: THREE.DoubleSide, depthWrite: false }, { key: 'shopglass', wet: 0, snow: 0, emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(uSunCol*.05+uSkyAmb*.1+vec3(.12)*uNight);' })); o.renderOrder = 4; o.matrixAutoUpdate = false; group.add(ranged(o, 300)) }
-  void loadTex('tex/gyomu.webp', { srgb: true, aniso: 16 }).then(t => { const m = signMaterial(t); for (const [q, r] of [[S, 700], [N, 75]] as const) { const o = meshOf(q.build(), m, false); if (o) group.add(ranged(o, r)) } }).catch(() => { /* the shop stands without its lettering */ })
+  void lateTex('tex/gyomu.webp', { srgb: true, aniso: 16 }).then(t => { const m = signMaterial(t); for (const [q, r] of [[S, 700], [N, 75]] as const) { const o = meshOf(q.build(), m, false); if (o) group.add(ranged(o, r)) } }).catch(() => { /* the shop stands without its lettering */ })
   return { group, lamps }
 }

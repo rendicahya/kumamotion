@@ -1,9 +1,10 @@
 // World data schema + spatial queries (terrain height, surface type, bridges).
 import * as THREE from 'three'
-import { fetchBin, loadBitmap, loadPixels } from '../core/assets'
+import { fetchBin, loadBitmap, loadPixels, pull, unzip } from '../core/assets'
 import { Path, clamp, pointInPoly } from '../core/mathx'
-import { readGround, unpackWorld } from '../core/pack'
-import type { Part } from '../core/pixels'
+import { readGrid, readGround, readPatch, unpackWorld } from '../core/pack'
+import { mosaic, type Part } from '../core/pixels'
+import { FINE, TILE, crop, tileName, tilesOf, unbundle, type Crop } from '../core/tiles'
 import { ZONES, meet, type Box } from './zones'
 import type { Rail } from './rail'
 export interface Edge { a: number; b: number; h: string; o: number; n: number; p: number[]; nl: number; cl: number; cr: number; sw: number; l: number; r: number; br: number; cv: number; d: number }
@@ -12,8 +13,10 @@ export interface Prism { t: number; g: number; c: [number, number, number]; l: n
 export interface Building { /** place in the full list, which its looks are drawn from */ i?: number; u: number; s: number; f: number; n: number; p: Prism[] }
 export interface Signal { it: number; e: number; end: 0 | 1; d: number; t: [number, number]; l: number; big: number }
 export interface Stop { n: string; en: string; ref?: string; p: [number, number] }
-/** The part of the city that is held: its first column and row and the size of the whole grid. */
-export interface Crop { i0: number; j0: number; N: number; NZ: number }
+/** Height, water and roads of the whole city at 4 m; o: where in a cell its height was taken. */
+interface Wide { h: Int16Array; wy: Int16Array; s: Uint8Array; n: number; m: number; o: number }
+/** The ground of the loaded part, put together from its squares. */
+interface Ground { h: Int16Array; wy: Int16Array; wide: Wide }
 export interface WorldJson {
   x0: number; z0: number; x1: number; z1: number; nx: number; nz: number; s: number; live: [number, number, number, number][]; strs: string[]; nodes: [number, number][]; edges: Edge[]; bridges: Bridge[]
   arcades: { l: number[]; t: number; /** indoors: lowest and highest floor it covers */ y?: [number, number] }[]; arcLines: { n: string; p: number[]; l: number; r: number }[]
@@ -38,18 +41,19 @@ export class World {
   splat!: Uint8Array // carriageway sdf (R), road (G), tram bed (B)
   /** texels of it per metre */ private fine = 2; /** the half-size ground maps are in use */ get half() { return this.fine === 1 }
   splatBmp!: ImageBitmap
-  /** the part that is loaded, on a phone; null: all of it */ readonly win: Box | null = null; /** corners of the whole city */ readonly full: { x0: number; z0: number; x1: number; z1: number }; /** height, water and roads of the whole city at 4 m, for what goes on beyond the loaded part */ private wide: { h: Int16Array; wy: Int16Array; s: Uint8Array; n: number; m: number } | null = null
-  constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer, c?: Crop) {
+  /** the part that is loaded, on a phone; null: all of it */ readonly win: Box | null = null; /** corners of the whole city */ readonly full: { x0: number; z0: number; x1: number; z1: number }; /** height, water and roads of the whole city at 4 m, for what goes on beyond the loaded part */ private wide: Wide | null = null; /** the land between the roads and the view from the air, where they came in squares */ land?: ImageBitmap; photo?: ImageBitmap
+  constructor(readonly j: WorldJson, height: ArrayBuffer | Ground, water?: ArrayBuffer, c?: Crop) {
     const n = j.nx, i0 = c?.i0 ?? 0, j0 = c?.j0 ?? 0, N = c?.N ?? n, NZ = c?.NZ ?? j.nz, wn = N >> 2, wm = NZ >> 2, ground = (b: ArrayBuffer, w: Int16Array | null) => { const o = new Int16Array(n * j.nz); readGround(b, (y, r) => { if (y >= j0 && y < j0 + j.nz) o.set(r.subarray(i0, i0 + n), (y - j0) * n); if (w && !(y & 3)) for (let x = 0, k = (y >> 2) * wn; x < N; x += 4) w[k++] = r[x] }); return o }, dec = (b: ArrayBuffer, w: Int16Array | null) => { const s = new Int16Array(b), o = new Int16Array(n * j.nz); for (let y = 0; y < NZ; y++) { const row = y >= j0 && y < j0 + j.nz ? (y - j0) * n - i0 : -1e9; if (row < -1e8 && (!w || y & 3)) continue; let v = 0; for (let x = 0; x < N; x++) { v = ((v + s[y * N + x]) << 16) >> 16; if (row > -1e8 && x >= i0 && x < i0 + n) o[row + x] = v; if (w && !(y & 3) && !(x & 3)) w[(y >> 2) * wn + (x >> 2)] = v } } return o }
-    this.full = { x0: j.x0 - i0 * j.s, z0: j.z0 - j0 * j.s, x1: j.x0 + (N - i0) * j.s, z1: j.z0 + (NZ - j0) * j.s }; if (c) { this.win = [j.x0, j.z0, j.x1, j.z1]; this.wide = { h: new Int16Array(wn * wm), wy: new Int16Array(wn * wm), s: new Uint8Array(0), n: wn, m: wm } }
-    this.h = ground(height, this.wide?.h ?? null); this.wy = dec(water, this.wide?.wy ?? null); this.paths = j.edges.map(e => new Path(e.p))
+    this.full = { x0: j.x0 - i0 * j.s, z0: j.z0 - j0 * j.s, x1: j.x0 + (N - i0) * j.s, z1: j.z0 + (NZ - j0) * j.s }; const whole = height instanceof ArrayBuffer; if (c) { this.win = [j.x0, j.z0, j.x1, j.z1]; this.wide = !whole ? height.wide : { h: new Int16Array(wn * wm), wy: new Int16Array(wn * wm), s: new Uint8Array(0), n: wn, m: wm, o: .125 } }
+    this.h = whole ? ground(height, this.wide?.h ?? null) : height.h; this.wy = whole ? dec(water!, this.wide?.wy ?? null) : height.wy; this.paths = j.edges.map(e => new Path(e.p))
     this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } }); for (const b of this.bridges) this.span(b.box, c => c.b.push(b))
   }
   /** which share of the ground maps to load */ part?: Part
   /** Loads the city, or only the square of it around a point. */
   static async load(half = false, sq?: { x: number; z: number; size: number }): Promise<World> {
-    const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = unpackWorld<WorldJson>(await fetchBin('data/world.bin')), c = sq && crop(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
+    const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = unpackWorld<WorldJson>(await fetchBin('data/world.bin')), c = sq && narrow(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
     j.props.bike = withMotos(j.props.bike)
+    if (c && half) { const q = await squares(c), wd = new World(j, q.ground, undefined, c); wd.splatBmp = q.road; wd.splat = q.sdf; wd.land = q.land; wd.photo = q.photo; wd.fine = 1; thin(wd); return wd }
     const [h, w] = await Promise.all([fetchBin('data/height.bin'), fetchBin('data/water.bin')]), wd = new World(j, h, w, c), [s, px] = await Promise.all([loadBitmap(A, undefined, part), loadPixels(A, part)]); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; wd.part = part
     if (wd.wide) { wd.wide.s = await loadPixels(A, undefined, half ? .25 : .125); thin(wd) } return wd
   }
@@ -87,7 +91,7 @@ export class World {
   }
   heightAt(x: number, z: number): number {
     if (x > AFAR) { const q = this.annex; if (!q) return 0; const n = q.n, A = q.h, a = clamp(x - q.x0, 0, n - 1.001), b = clamp(z - q.z0, 0, n - 1.001), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * n + i; return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100 }
-    const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? .125 : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
+    const far = this.wide && !this.here(x, z), { x0, z0 } = far ? this.full : this.j, A = far ? this.wide!.h : this.h, n = far ? this.wide!.n : this.j.nx, nz = far ? this.wide!.m : this.j.nz, s = this.j.s * (far ? 4 : 1), o = far ? this.wide!.o : .5, fx = clamp((x - x0) / s - o, 0, n - 1.001), fz = clamp((z - z0) / s - o, 0, nz - 1.001), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * n + i
     return ((A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + n] * (1 - u) + A[k + n + 1] * u) * v) / 100
   }
   /** Water surface height or null when dry. */
@@ -128,9 +132,15 @@ export function withMotos(bikes: number[][]): number[][] {
   return bikes.map(b => { const h = Math.abs(Math.round(b[0] * 10) * 73856093 ^ Math.round(b[1] * 10) * 19349663) % 8; if (h || gone.has(b)) return b; const l = near(b, 1); if (l.length > 1 || l.some(q => gone.has(q) || q[3] === MOTO)) return b; for (const q of near(b, .8)) gone.add(q); return [b[0], b[1], b[2], MOTO] }).filter(b => !gone.has(b))
 }
 /** Narrows the description of the world to a square around a point. */
-function crop(j: WorldJson, o: { x: number; z: number; size: number }): Crop {
-  const N = j.nx, NZ = j.nz, M = Math.min(N, NZ, Math.round(o.size / j.s / 192) * 192), at = (c: number, max: number) => clamp(Math.round((c / j.s - M / 2) / 64) * 64, 0, max - M), i0 = at(o.x - j.x0, N), j0 = at(o.z - j.z0, NZ)
-  j.x0 += i0 * j.s; j.z0 += j0 * j.s; j.x1 = j.x0 + M * j.s; j.z1 = j.z0 + M * j.s; j.nx = j.nz = M; return { i0, j0, N, NZ }
+function narrow(j: WorldJson, o: { x: number; z: number; size: number }): Crop { const c = crop(o, j); j.x0 += c.i0 * j.s; j.z0 += c.j0 * j.s; j.x1 = j.x0 + c.M * j.s; j.z1 = j.z0 + c.M * j.s; j.nx = j.nz = c.M; return c }
+/** Fetches the squares around the player and lays them side by side. */
+async function squares(c: Crop): Promise<{ ground: Ground; road: ImageBitmap; sdf: Uint8Array; land: ImageBitmap; photo: ImageBitmap }> {
+  const M = c.M, T = tilesOf(c), [all, ...own] = await Promise.all(['tile/rough.bin', ...T.map(t => tileName(...t))].map(async u => unbundle(await pull(u)))), steps = (b: ArrayBuffer, n: number) => { const s = new Int16Array(b); for (let i = 0; i < s.length; i++) if (i % n) s[i] += s[i - 1]; return s }
+  const r = readGrid(await unzip(all[0])), { n, m } = r, s3 = readGrid(await unzip(all[2])).h, s = new Uint8Array(n * m * 3); for (let k = 0; k < n * m; k++) for (let q = 0; q < 3; q++) s[k * 3 + q] = clamp(s3[q * n * m + k], 0, 255)
+  const wide: Wide = { h: r.h, wy: steps(await unzip(all[1]), n), s, n, m, o: .5 }, h = new Int16Array(M * M), wy = new Int16Array(M * M)
+  for (let k = 0; k < T.length; k++) { const X = T[k][0] * TILE, Y = T[k][1] * TILE, w = Math.min(TILE, c.N - X), a = Math.max(0, c.i0 - X), e = Math.min(w, c.i0 + M - X), put = (o: Int16Array, y: number, l: Int16Array) => { const q = Y + y - c.j0; if (q >= 0 && q < M) o.set(l.subarray(a, e), q * M + X + a - c.i0) }; readPatch(await unzip(own[k][0]), { c: r.h, n, m, x: X, y: Y }, (y, l) => put(h, y, l)); const W = steps(await unzip(own[k][1]), w); for (let y = 0; y * w < W.length; y++) put(wy, y, W.subarray(y * w, y * w + w)) }
+  const lay = (i: number, k: number, rgb = false) => mosaic(T.map((t, q) => ({ b: own[q][i], x: (t[0] * TILE - c.i0) * k, y: (t[1] * TILE - c.j0) * k })), M * k, rgb), road = await lay(2, FINE.road, true), land = await lay(3, FINE.land), photo = await lay(4, FINE.photo)
+  return { ground: { h, wy, wide }, road: road.pic, sdf: road.rgb, land: land.pic, photo: photo.pic }
 }
 /** Drops what stands outside the loaded part; the houses just beyond it stay as plain blocks. Streets and junctions keep their numbers. */
 function thin(w: World): void {

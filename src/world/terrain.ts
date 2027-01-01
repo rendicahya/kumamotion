@@ -1,6 +1,6 @@
 // Ground: 1 m heightfield in LOD chunks with one splat shader for asphalt, pavement, tactile paving, tram bed, grass, castle stone.
 import * as THREE from 'three'
-import { loadArray, loadTex } from '../core/assets'
+import { lateArray, lateTex, loadArray, loadTex, texOf } from '../core/assets'
 import { lean } from '../gfx/release'
 import { LEAF, LEAF_PARS } from '../gfx/leaves'
 import { U, stdMat } from '../gfx/shared'
@@ -11,14 +11,15 @@ export interface GroundTextures { matA: THREE.DataArrayTexture; matN: THREE.Data
 export const noRelief = () => new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1)
 export async function loadGround(q: QualityProfile, world: Promise<World>): Promise<GroundTextures> {
   const o = { w: 1024, h: 1024, layers: 12, scale: q.matScale }
-  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true, half: q.half }), q.lite ? noRelief() : loadArray('tex/mat_n.webp', o), loadTex(q.half ? 'lite/ortho.webp' : 'data/ortho.webp', { srgb: true, part: (await world).part })])
+  const view = async () => { const w = await world, url = q.half ? 'lite/ortho.webp' : 'data/ortho.webp'; return w.photo ? texOf(w.photo, { srgb: true }) : w.part ? loadTex(url, { srgb: true, part: w.part }) : lateTex(url, { srgb: true }, 'tex/ortho-s.webp') }
+  const [matA, matN, ortho] = await Promise.all([loadArray('tex/mat_a.webp', { ...o, srgb: true, half: q.half }), q.lite ? noRelief() : lateArray('tex/mat_n.webp', o, 'tex/mat_n-s.webp', 32), view()])
   return { matA, matN, ortho }
 }
 export interface Terrain { group: THREE.Group; /** builds the finest ground around the camera and lets go of what lies far behind */ update(c: THREE.Vector3): void }
 export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<Terrain> {
   const C = q.lite ? 192 : 128 /* cells per chunk; larger ones mean fewer draw calls */, n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
   const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true; splatA.onUpdate = () => w.splatBmp.close()
-  const splatB = await loadTex(q.half ? 'lite/splatB.webp' : 'data/splatB.webp', { part: w.part })
+  const splatB = w.land ? texOf(w.land) : await loadTex(q.half ? 'lite/splatB.webp' : 'data/splatB.webp', { part: w.part })
   // normals baked from the full-resolution grid so every LOD shades identically
   const nd = new Uint8Array(n * nz * 2)
   for (let j = 0, A = w.h, ny = 200 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 2] = 127.5 + dx / L * 127.5; nd[k * 2 + 1] = 127.5 + dz / L * 127.5 }

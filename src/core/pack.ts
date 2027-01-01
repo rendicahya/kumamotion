@@ -5,35 +5,45 @@ const CTX = 10, ESC = 255, LEVEL = new Uint8Array(1024).map((_, v) => v < 1 ? 0 
 /** Side of a square that is kept either at every metre or, far from the streets, at every fourth. */ const BLOCK = 16
 const guess = (L: number, U: number, D: number) => D >= L && D >= U ? (L < U ? L : U) : D <= L && D <= U ? (L > U ? L : U) : L + U - D
 const abs = (v: number) => v < 0 ? -v : v
+/** The rough ground of the whole city, one height in every 4 m, and where in it a patch begins. */
+export interface Rough { c: Int16Array; n: number; m: number; x: number; y: number }
 /** Goes over a grid row by row; `next` gives the difference for a cell (or takes it, when writing). */
-function weave(n: number, m: number, fine: Uint8Array | null, coarse: Int16Array | null, next: (ctx: number, p: number, i: number) => number, row: (y: number, r: Int16Array) => void): void {
-  let up = new Int16Array(n), r = new Int16Array(n); const bn = n / BLOCK, cn = n >> 2, cm = m >> 2
+function weave(n: number, m: number, fine: Uint8Array | null, far: Rough | null, next: (ctx: number, p: number, i: number) => number, row: (y: number, r: Int16Array) => void): void {
+  let up = new Int16Array(n), r = new Int16Array(n); const bn = n / BLOCK
   for (let y = 0; y < m; y++) {
     const q = (y >> 4) * bn
-    if (fine && coarse) { const fy = Math.max(0, Math.min((cm - 1) * 8, y * 2 - 3)), j = Math.min(cm - 2, fy >> 3), v = fy - j * 8, a = j * cn
-      for (let b = 0; b < bn; b++) if (!fine[q + b]) for (let x = b * BLOCK, e = x + BLOCK; x < e; x++) { const fx = Math.max(0, Math.min((cn - 1) * 8, x * 2 - 3)), i = Math.min(cn - 2, fx >> 3), u = fx - i * 8, k = a + i; r[x] = ((coarse[k] * (8 - u) + coarse[k + 1] * u) * (8 - v) + (coarse[k + cn] * (8 - u) + coarse[k + cn + 1] * u) * v + 32) >> 6 } }
+    if (fine && far) { const { c: coarse, n: cn, m: cm } = far, fy = Math.max(0, Math.min((cm - 1) * 8, (y + far.y) * 2 - 3)), j = Math.min(cm - 2, fy >> 3), v = fy - j * 8, a = j * cn
+      for (let b = 0; b < bn; b++) if (!fine[q + b]) for (let x = b * BLOCK, e = x + BLOCK; x < e; x++) { const fx = Math.max(0, Math.min((cn - 1) * 8, (x + far.x) * 2 - 3)), i = Math.min(cn - 2, fx >> 3), u = fx - i * 8, k = a + i; r[x] = ((coarse[k] * (8 - u) + coarse[k + 1] * u) * (8 - v) + (coarse[k + cn] * (8 - u) + coarse[k + cn + 1] * u) * v + 32) >> 6 } }
     for (let b = 0; b < bn; b++) { if (fine && !fine[q + b]) continue
       for (let x = b * BLOCK, e = Math.min(n, x + BLOCK); x < e; x++) { const U = y ? up[x] : x ? r[x - 1] : 0, L = x ? r[x - 1] : U, D = y && x ? up[x - 1] : U, R = y && x < n - 1 ? up[x + 1] : U, g = abs(L - D) + abs(U - D) + abs(R - U), p = guess(L, U, D); r[x] = p + next(LEVEL[g > 1023 ? 1023 : g], p, y * n + x) } }
     row(y, r); const t = up; up = r; r = t
   }
 }
-function unweave(b: Uint8Array, o: { at: number }, n: number, m: number, fine: Uint8Array | null, coarse: Int16Array | null, row: (y: number, r: Int16Array) => void): void {
+function unweave(b: Uint8Array, o: { at: number }, n: number, m: number, fine: Uint8Array | null, far: Rough | null, row: (y: number, r: Int16Array) => void): void {
   const dv = new DataView(b.buffer, b.byteOffset), at = new Uint32Array(CTX); let p = o.at + CTX * 4 + 4; for (let c = 0; c < CTX; c++) { at[c] = p; p += dv.getUint32(o.at + c * 4, true) } let x = p; o.at = p + dv.getUint32(o.at + CTX * 4, true)
-  weave(n, m, fine, coarse, c => { let q = b[at[c]++]; if (q === ESC) { q = b[x] | b[x + 1] << 8; x += 2 } return zag(q) }, row)
+  weave(n, m, fine, far, c => { let q = b[at[c]++]; if (q === ESC) { q = b[x] | b[x + 1] << 8; x += 2 } return zag(q) }, row)
 }
 /** Reads the ground back, one row after another from the north; a row is only good until the next one. */
 export function readGround(buf: ArrayBuffer, row: (y: number, r: Int16Array) => void): void {
   const b = new Uint8Array(buf), dv = new DataView(buf), n = dv.getUint32(4, true), m = dv.getUint32(8, true), bn = Math.ceil(n / BLOCK), bm = Math.ceil(m / BLOCK); if (dv.getUint32(0, true) !== 0x3147484b) throw new Error('height.bin: unknown format')
-  const fine = b.subarray(12, 12 + bn * bm), o = { at: 12 + bn * bm }, cn = n >> 2, c = new Int16Array(cn * (m >> 2)); unweave(b, o, cn, m >> 2, null, null, (y, r) => c.set(r, y * cn)); unweave(b, o, n, m, fine, c, row)
+  const fine = b.subarray(12, 12 + bn * bm), o = { at: 12 + bn * bm }, cn = n >> 2, c = new Int16Array(cn * (m >> 2)); unweave(b, o, cn, m >> 2, null, null, (y, r) => c.set(r, y * cn)); unweave(b, o, n, m, fine, { c, n: cn, m: m >> 2, x: 0, y: 0 }, row)
 }
 /** slack: by how many centimetres a cell may differ; fine: which squares keep every metre. */
+/** A square of the ground by itself, written by writePatch. */
+export function readPatch(buf: ArrayBuffer, far: Rough, row: (y: number, r: Int16Array) => void): void { const b = new Uint8Array(buf), dv = new DataView(buf), n = dv.getUint32(0, true), m = dv.getUint32(4, true), k = n / BLOCK * (m / BLOCK); unweave(b, { at: 8 + k }, n, m, b.subarray(8, 8 + k), far, row) }
+export function writePatch(h: Int16Array, n: number, m: number, fine: Uint8Array, slack: Uint8Array, far: Rough): Uint8Array { const head = new Uint8Array(8), dv = new DataView(head.buffer); dv.setUint32(0, n, true); dv.setUint32(4, m, true); const out = [head, fine]; weaveOut(out, h, n, m, fine, far, slack); return join(out) }
+/** One grid as it is, such as the rough ground. */
+export function readGrid(buf: ArrayBuffer): { n: number; m: number; h: Int16Array } { const dv = new DataView(buf), n = dv.getUint32(0, true), m = dv.getUint32(4, true), h = new Int16Array(n * m); unweave(new Uint8Array(buf), { at: 8 }, n, m, null, null, (y, r) => h.set(r, y * n)); return { n, m, h } }
+export function writeGrid(h: Int16Array, n: number, m: number, slack = 0): Uint8Array { const head = new Uint8Array(8), dv = new DataView(head.buffer); dv.setUint32(0, n, true); dv.setUint32(4, m, true); const out = [head]; weaveOut(out, h, n, m, null, null, new Uint8Array(n * m).fill(slack)); return join(out) }
+/** The middle height of every 4 m. */
+export function rough(h: Int16Array, n: number, m: number): Int16Array { const cn = n >> 2, cm = m >> 2, c = new Int16Array(cn * cm); for (let j = 0; j < cm; j++) for (let i = 0; i < cn; i++) { let a = 0; for (let q = 0; q < 16; q++) a += h[(j * 4 + (q >> 2)) * n + i * 4 + (q & 3)]; c[j * cn + i] = Math.round(a / 16) } return c }
+function weaveOut(out: Uint8Array[], A: Int16Array, n: number, m: number, fine: Uint8Array | null, far: Rough | null, sl: Uint8Array | null): void {
+  const s: number[][] = Array.from({ length: CTX }, () => []), x: number[] = []; weave(n, m, fine, far, (k, p, i) => { let e = A[i] - p; const T = sl ? sl[i] : 0; if (T) { const w = 2 * T + 1; e = Math.round(e / w) * w } const q = zig(e); if (q >= ESC) { s[k].push(ESC); x.push(q & 255, q >> 8) } else s[k].push(q); return e }, () => {})
+  const l = new Uint32Array([...s.map(v => v.length), x.length]); out.push(new Uint8Array(l.buffer), ...s.map(v => Uint8Array.from(v)), Uint8Array.from(x))
+}
 export function writeGround(h: Int16Array, n: number, m: number, fine: Uint8Array, slack: Uint8Array): Uint8Array {
-  const head = new Uint8Array(12), dv = new DataView(head.buffer); dv.setUint32(0, 0x3147484b, true); dv.setUint32(4, n, true); dv.setUint32(8, m, true); const cn = n >> 2, cm = m >> 2, c = new Int16Array(cn * cm), out: Uint8Array[] = [head, fine]
-  for (let j = 0; j < cm; j++) for (let i = 0; i < cn; i++) { let a = 0; for (let q = 0; q < 16; q++) a += h[(j * 4 + (q >> 2)) * n + i * 4 + (q & 3)]; c[j * cn + i] = Math.round(a / 16) }
-  const put = (A: Int16Array, n: number, m: number, fine: Uint8Array | null, coarse: Int16Array | null, sl: Uint8Array | null) => { const s: number[][] = Array.from({ length: CTX }, () => []), x: number[] = []
-    weave(n, m, fine, coarse, (k, p, i) => { let e = A[i] - p; const T = sl ? sl[i] : 0; if (T) { const w = 2 * T + 1; e = Math.round(e / w) * w } const q = zig(e); if (q >= ESC) { s[k].push(ESC); x.push(q & 255, q >> 8) } else s[k].push(q); return e }, () => {})
-    const l = new Uint32Array([...s.map(v => v.length), x.length]); out.push(new Uint8Array(l.buffer), ...s.map(v => Uint8Array.from(v)), Uint8Array.from(x)) }
-  put(c, cn, cm, null, null, null); put(h, n, m, fine, c, slack); return join(out)
+  const head = new Uint8Array(12), dv = new DataView(head.buffer); dv.setUint32(0, 0x3147484b, true); dv.setUint32(4, n, true); dv.setUint32(8, m, true); const c = rough(h, n, m), out: Uint8Array[] = [head, fine]
+  weaveOut(out, c, n >> 2, m >> 2, null, null, null); weaveOut(out, h, n, m, fine, { c, n: n >> 2, m: m >> 2, x: 0, y: 0 }, slack); return join(out)
 }
 function join(l: Uint8Array[]): Uint8Array { const o = new Uint8Array(l.reduce((a, b) => a + b.length, 0)); let p = 0; for (const b of l) { o.set(b, p); p += b.length } return o }
 // ---- the city: its longest lists leave the JSON text and become columns of whole numbers, which pack far better side by side. ----

@@ -1,9 +1,9 @@
 // The rooms behind the shop windows: worked out for every pixel of glass from the direction one looks in, with stocked walls, lamps, and furniture and people standing at different depths.
 import * as THREE from 'three'
-import { loadTex } from '../core/assets'
+import { lateTex } from '../core/assets'
 let goods: Promise<THREE.Texture> | null = null
 /** The sheet of goods and lettering shared by all shops (tools/14-stores.mjs). */
-export const storeSheet = () => goods ??= loadTex('tex/stores.webp', { srgb: true, aniso: 16 })
+export const storeSheet = () => goods ??= lateTex('tex/stores.webp', { srgb: true, aniso: 16 })
 // pictures of stocked walls, in the order they have on that sheet; the last two are on tex/inside.webp (tools/21-inside.mjs)
 const W = { cloth: 0, dress: 1, shoe: 2, cos: 3, good: 4, daily: 5, glasses: 6, bake: 7, veg: 8, fresh: 9, drink: 10, sweet: 11, liquor: 12, kitchen: 13, toy: 14, bag: 15, books: 16, wall: 17 }
 const T = { none: 0, people: 1, dummies: 2, plants: 3, flowers: 4, tables: 5, desk: 6, till: 7, shelf: 8, rack: 9 }
@@ -20,7 +20,7 @@ const KIND: [number, number, number, number, number, number, number, number][] =
   [W.wall, W.wall, 4, .1, T.plants, T.desk, .6, 0], [W.shoe, W.bag, 4.5, .3, T.people, T.shelf, .5, 1], [W.wall, W.books, 3.5, .9, 0, T.plants, .4, 0], [W.glasses, W.glasses, 4, .3, T.desk, T.people, .6, 0],
 ]
 export async function loadInside(): Promise<Record<string, THREE.IUniform>> {
-  const [g, i] = await Promise.all([storeSheet(), loadTex('tex/inside.webp', { srgb: true, aniso: 4 })]), a = KIND.map(k => new THREE.Vector4(k[0], k[1], k[2], k[3])), b = KIND.map(k => new THREE.Vector4(k[4], k[5], k[6], k[7])); return { tSt: { value: g }, tIn: { value: i }, sKa: { value: a }, sKb: { value: b } }
+  const [g, i] = await Promise.all([storeSheet(), lateTex('tex/inside.webp', { srgb: true, aniso: 4 })]), a = KIND.map(k => new THREE.Vector4(k[0], k[1], k[2], k[3])), b = KIND.map(k => new THREE.Vector4(k[4], k[5], k[6], k[7])); return { tSt: { value: g }, tIn: { value: i }, sKa: { value: a }, sKb: { value: b } }
 }
 /** room(kind, where on the front in metres, its width and height, the way one looks (along, up, in), seed, size of a pixel at one metre, metres to the window) gives what is seen through the glass. */
 export const INSIDE = /* glsl */`
