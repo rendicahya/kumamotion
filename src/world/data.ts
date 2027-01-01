@@ -1,7 +1,8 @@
 // World data schema + spatial queries (terrain height, surface type, bridges).
 import * as THREE from 'three'
-import { fetchBin, fetchJson, loadBitmap, loadPixels } from '../core/assets'
+import { fetchBin, loadBitmap, loadPixels } from '../core/assets'
 import { Path, clamp, pointInPoly } from '../core/mathx'
+import { readGround, unpackWorld } from '../core/pack'
 import type { Part } from '../core/pixels'
 import { ZONES, meet, type Box } from './zones'
 import type { Rail } from './rail'
@@ -35,19 +36,19 @@ export class World {
   private span(box: Deck['box'], f: (c: { b: BridgeRt[]; d: Deck[] }) => void) { for (let i = Math.floor(box[0] / 16); i <= Math.floor(box[2] / 16); i++) for (let j = Math.floor(box[1] / 16); j <= Math.floor(box[3] / 16); j++) { const k = (i + 512) * 1024 + j + 512; let c = this.over.get(k); if (!c) this.over.set(k, c = { b: [], d: [] }); f(c) } }
   /** ground and water level in whole centimetres, one value per metre; water is 0 where it is dry */ readonly h: Int16Array; readonly wy: Int16Array; readonly paths: Path[]; readonly bridges: BridgeRt[]
   splat!: Uint8Array // carriageway sdf (R), road (G), tram bed (B)
-  /** texels of it per metre */ private fine = 2
+  /** texels of it per metre */ private fine = 2; /** the half-size ground maps are in use */ get half() { return this.fine === 1 }
   splatBmp!: ImageBitmap
   /** the part that is loaded, on a phone; null: all of it */ readonly win: Box | null = null; /** corners of the whole city */ readonly full: { x0: number; z0: number; x1: number; z1: number }; /** height, water and roads of the whole city at 4 m, for what goes on beyond the loaded part */ private wide: { h: Int16Array; wy: Int16Array; s: Uint8Array; n: number; m: number } | null = null
   constructor(readonly j: WorldJson, height: ArrayBuffer, water: ArrayBuffer, c?: Crop) {
-    const n = j.nx, i0 = c?.i0 ?? 0, j0 = c?.j0 ?? 0, N = c?.N ?? n, NZ = c?.NZ ?? j.nz, wn = N >> 2, wm = NZ >> 2, dec = (b: ArrayBuffer, w: Int16Array | null) => { const s = new Int16Array(b), o = new Int16Array(n * j.nz); for (let y = 0; y < NZ; y++) { const row = y >= j0 && y < j0 + j.nz ? (y - j0) * n - i0 : -1e9; if (row < -1e8 && (!w || y & 3)) continue; let v = 0; for (let x = 0; x < N; x++) { v = ((v + s[y * N + x]) << 16) >> 16; if (row > -1e8 && x >= i0 && x < i0 + n) o[row + x] = v; if (w && !(y & 3) && !(x & 3)) w[(y >> 2) * wn + (x >> 2)] = v } } return o }
+    const n = j.nx, i0 = c?.i0 ?? 0, j0 = c?.j0 ?? 0, N = c?.N ?? n, NZ = c?.NZ ?? j.nz, wn = N >> 2, wm = NZ >> 2, ground = (b: ArrayBuffer, w: Int16Array | null) => { const o = new Int16Array(n * j.nz); readGround(b, (y, r) => { if (y >= j0 && y < j0 + j.nz) o.set(r.subarray(i0, i0 + n), (y - j0) * n); if (w && !(y & 3)) for (let x = 0, k = (y >> 2) * wn; x < N; x += 4) w[k++] = r[x] }); return o }, dec = (b: ArrayBuffer, w: Int16Array | null) => { const s = new Int16Array(b), o = new Int16Array(n * j.nz); for (let y = 0; y < NZ; y++) { const row = y >= j0 && y < j0 + j.nz ? (y - j0) * n - i0 : -1e9; if (row < -1e8 && (!w || y & 3)) continue; let v = 0; for (let x = 0; x < N; x++) { v = ((v + s[y * N + x]) << 16) >> 16; if (row > -1e8 && x >= i0 && x < i0 + n) o[row + x] = v; if (w && !(y & 3) && !(x & 3)) w[(y >> 2) * wn + (x >> 2)] = v } } return o }
     this.full = { x0: j.x0 - i0 * j.s, z0: j.z0 - j0 * j.s, x1: j.x0 + (N - i0) * j.s, z1: j.z0 + (NZ - j0) * j.s }; if (c) { this.win = [j.x0, j.z0, j.x1, j.z1]; this.wide = { h: new Int16Array(wn * wm), wy: new Int16Array(wn * wm), s: new Uint8Array(0), n: wn, m: wm } }
-    this.h = dec(height, this.wide?.h ?? null); this.wy = dec(water, this.wide?.wy ?? null); this.paths = j.edges.map(e => new Path(e.p))
+    this.h = ground(height, this.wide?.h ?? null); this.wy = dec(water, this.wide?.wy ?? null); this.paths = j.edges.map(e => new Path(e.p))
     this.bridges = j.bridges.map(b => { const f = b.pts.flatMap(p => [p[0], p[1]]), m = Math.max(b.l, b.r) + 1; const xs = b.pts.map(p => p[0]), zs = b.pts.map(p => p[1]); return { ...b, path: new Path(f), ys: b.pts.map(p => p[2]), box: [Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m] } }); for (const b of this.bridges) this.span(b.box, c => c.b.push(b))
   }
   /** which share of the ground maps to load */ part?: Part
   /** Loads the city, or only the square of it around a point. */
   static async load(half = false, sq?: { x: number; z: number; size: number }): Promise<World> {
-    const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = await fetchJson<WorldJson>('data/world.bin'), c = sq && crop(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
+    const A = half ? 'lite/splatA.webp' : 'data/splatA.webp', j = unpackWorld<WorldJson>(await fetchBin('data/world.bin')), c = sq && crop(j, sq), part: Part | undefined = c && [c.i0 / c.N, c.j0 / c.NZ, j.nx / c.N, j.nz / c.NZ]
     j.props.bike = withMotos(j.props.bike)
     const [h, w] = await Promise.all([fetchBin('data/height.bin'), fetchBin('data/water.bin')]), wd = new World(j, h, w, c), [s, px] = await Promise.all([loadBitmap(A, undefined, part), loadPixels(A, part)]); wd.splatBmp = s; wd.splat = px; wd.fine = half ? 1 : 2; wd.part = part
     if (wd.wide) { wd.wide.s = await loadPixels(A, undefined, half ? .25 : .125); thin(wd) } return wd

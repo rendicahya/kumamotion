@@ -6,12 +6,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { STAMPS, STORIES } from '../src/game/missions'
 import { chirp, synthBell } from '../src/core/bellsynth'
 import { BEAT, CrossBells, SITES, type Speaker } from '../src/sim/crossbell'
+import { packWorld, readGround, unpackWorld, writeGround } from '../src/core/pack'
 import { RoadNet } from '../src/sim/net'
 import { Signals } from '../src/sim/signals'
 import { World, type WorldJson } from '../src/world/data'
 const bin = (f: string) => { const b = gunzipSync(readFileSync(`public/data/${f}`)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
 let w: World, net: RoadNet, sig: Signals
-beforeAll(() => { w = new World(JSON.parse(new TextDecoder().decode(bin('world.bin'))) as WorldJson, bin('height.bin'), bin('water.bin')); sig = new Signals(w); net = new RoadNet(w, sig.phaseOf) })
+beforeAll(() => { w = new World(unpackWorld<WorldJson>(bin('world.bin')), bin('height.bin'), bin('water.bin')); sig = new Signals(w); net = new RoadNet(w, sig.phaseOf) })
 describe('city data', () => {
   it('has the expected scale', () => { expect(w.j.buildings.length).toBeGreaterThan(3000); expect(w.j.x1 - w.j.x0).toBeGreaterThan(3000); expect(w.j.tram.stops.length).toBeGreaterThanOrEqual(5) })
   it('puts the castle hill above downtown', () => { expect(w.heightAt(-117, -35) - w.heightAt(251, 268)).toBeGreaterThan(20) })
@@ -58,10 +59,17 @@ describe('the lantern nights', () => {
   it('burn from six to ten in the evening, in autumn', async () => { const { CLOSE, OPEN, STAND } = await import('../src/world/mizuakari'), { PLACES, TOURS } = await import('../src/game/places'); const p = PLACES.find(q => q.id === 'mizuakari')!, T = TOURS.find(q => q.id === 'mizuakari')!; expect([OPEN, CLOSE]).toEqual([18, 22]); for (const o of [p, T]) { expect(o.season).toBe('autumn'); expect(o.hour!).toBeLessThan(OPEN); expect(o.hour!).toBeGreaterThan(OPEN - .3) } expect(Math.hypot(p.at[0] - STAND[0], p.at[1] - STAND[1])).toBeLessThan(5); for (const s of T.stops) { const [x, z] = typeof s === 'string' ? PLACES.find(q => q.id === s)!.at : s; expect(w.live(x, z, 20)).toBe(true); expect(w.waterAt(x, z)).toBeNull() } })
 })
 describe('stamp rally', () => { it('keeps every landmark on the map with a unique id', () => { expect(new Set(STAMPS.map(s => s.id)).size).toBe(STAMPS.length); for (const s of STAMPS) expect(w.live(s.at[0], s.at[1], 20)).toBe(true) }) })
+describe('tight storage', () => {
+  it('gives the ground back within the slack it was given, and the city exactly', () => {
+    const n = 64, m = 48, h = Int16Array.from({ length: n * m }, (_, i) => Math.round(900 + 400 * Math.sin(i % n / 9) + 250 * Math.cos(Math.floor(i / n) / 5) + (i * 7919 % 13) + (i % 501 ? 0 : 9000))), fine = new Uint8Array(12).fill(1), slack = Uint8Array.from(h, (_, i) => i % n < 20 ? 0 : 2); fine[5] = 0
+    const back = (b: Uint8Array) => { const o = new Int16Array(n * m); readGround(new Uint8Array(b).buffer, (y, r) => o.set(r, y * n)); return o }, o = back(writeGround(h, n, m, fine, slack)); o.forEach((v, i) => { if (fine[(Math.floor(i / n) >> 4) * 4 + (i % n >> 4)]) expect(Math.abs(v - h[i])).toBeLessThanOrEqual(slack[i]) }); expect(Math.max(...o)).toBeGreaterThan(9000)
+    expect(unpackWorld(new Uint8Array(packWorld(w.j)).buffer)).toEqual(w.j); expect(() => packWorld({ ...w.j, curbs: [[1.234, 5]] })).toThrow()
+  })
+})
 describe('files for the light settings', () => {
   it('has a half-size copy of every image they replace', async () => {
     const sharp = (await import('sharp')).default, size = async (f: string) => { const m = await sharp(`public/${f}`, { limitInputPixels: false }).metadata(); return [m.width, m.height] }
-    for (const f of ['data/splatA', 'tex/mat_a', 'tex/shop_a', 'tex/avatars', 'tex/signs', 'tex/veh']) { const [a, b] = [await size(f + '.webp'), await size(f.replace(/^\w+/, 'lite') + '.webp')]; expect(b, f).toEqual(a.map(v => v / 2)) }
+    for (const f of ['data/splatA', 'data/splatB', 'tex/mat_a', 'tex/shop_a', 'tex/avatars', 'tex/signs', 'tex/veh']) { const [a, b] = [await size(f + '.webp'), await size(f.replace(/^\w+/, 'lite') + '.webp')]; expect(b, f).toEqual(a.map(v => v / 2)) }
     expect((await size('lite/splatA.webp'))[0]).toBe(w.j.nx)
   })
 })

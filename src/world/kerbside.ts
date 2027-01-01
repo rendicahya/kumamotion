@@ -25,6 +25,7 @@ export function buildKerbside(w: World, col: Collider, mats: CityMaterials, stop
   J.nodes.forEach(([x, z], i) => { if (deg[i] > 2) mark(x, z, wide[i] + 4) }); for (const s of stops) mark(s.x, s.z, 11); for (const [x, z] of J.props.bus) mark(x, z, 10); for (const s of w.spots) mark(s.x, s.z, 5); for (const s of w.bare) mark(...s)
   J.edges.forEach((e, i) => { if (!/service|foot|ped|step|path/.test(e.h) || !w.sees(e.p, 30)) return; const p = w.paths[i]; for (let d = 0; d <= p.length; d += 2.5) { const q = p.at(d); mark(q[0], q[1], e.h === 'service' ? 3.2 : 2) } })
   const pole = (x: number, z: number, H: number, c: RGB = [.62, .63, .64], r = .033) => { const y = w.groundAt(x, z); at(x, z).cyl(x, y - .1, z, r, r, H + .1, 7, c, L.metal); col.addPost({ x, z, r: r + .03, y0: y - 1, y1: y + H }); return y }
+  const slop = w.half ? .02 : 0 /* the half-size map of the roads is stored to within about 5 cm: no hedge should be lost to that */
   J.edges.forEach((e, ei) => {
     if (!DRV.test(e.h) || e.cv || e.br || !w.sees(e.p, 30)) return; const p = w.paths[ei], name = w.str(e.n); if (p.length < 14 || name === '子飼商店街' || name === '国道3号' && e.p[1] < -2600 /* rails of its own there */) return; const big = /trunk|primary|secondary/.test(e.h), h = hash(e.n * 7.3 + 1, big ? 3 : ei)
     // ---- barriers between pavement and carriageway
@@ -39,7 +40,7 @@ export function buildKerbside(w: World, col: Collider, mats: CityMaterials, stop
         for (let i = 0; i < e; i += 24) { const part = l.slice(i, i + 25); if (part.length < 2) break; const a = part[0].p, b = part[1].p, c = part[part.length - 1].p, d = part[part.length - 2].p, inset = (p: P3, q: P3, k: number): P2 => [p[0] + (q[0] - p[0]) * k, p[2] + (q[2] - p[2]) * k], pts: P2[] = part.map(o => [o.p[0], o.p[2]]); if (!i) pts[0] = inset(a, b, .16); if (i + 24 >= e) pts[pts.length - 1] = inset(c, d, .16); hedgeRow(at(a[0], a[2]), pts, h0, .33, leaf, R, (x, z) => w.groundAt(x, z) + .02) }
         for (let i = 1; i < l.length; i++) { const a = l[i - 1].p, b = l[i].p; col.addSeg({ ax: a[0], az: a[2], bx: b[0], bz: b[2], y0: Math.min(a[1], b[1]) - 1, y1: b[1] + .5 }) } }
       for (let k = 0; k <= n; k++) {
-        const q = p.smoothAt(2 + k * st, 2), x = q[0] + q[3] * off, z = q[1] - q[2] * off, c = w.carriage(x, z), good = (k + gone) % 11 < 9 && c < (strip ? -.42 : -.12) && c > (strip ? -1 : -.75) && w.road(x, z) > (strip ? .9 : .5) && w.live(x, z, 6) && clear(x, z) && col.free(x, z, strip ? .4 : .12, w.groundAt(x, z), 1.2) && !w.inArcade(x, z)
+        const q = p.smoothAt(2 + k * st, 2), x = q[0] + q[3] * off, z = q[1] - q[2] * off, c = w.carriage(x, z), good = (k + gone) % 11 < 9 && c < (strip ? -.42 : -.12) + slop && c > (strip ? -1 : -.75) - slop && w.road(x, z) > (strip ? .9 : .5) - slop && w.live(x, z, 6) && clear(x, z) && col.free(x, z, strip ? .4 : .12, w.groundAt(x, z), 1.2) && !w.inArcade(x, z)
         if (!good) { prev = null; plant(); continue } const y = w.groundAt(x, z), P: P3 = [x, y, z], g = at(x, z)
         if (pipe) { g.cyl(x, y - .05, z, .038, .038, .85, 7, tone, L.paint); if (prev) for (const v of [.42, .76]) g.rod([prev[0], prev[1] + v, prev[2]], [x, y + v, z], .024, tone, L.paint, 5) }
         else { row.push({ p: P, nx: q[3], nz: -q[2] }); continue }

@@ -35,7 +35,7 @@ export class Cover {
     const fx = Math.min(this.n - 1.01, Math.max(0, (x - J.x0) / (J.x1 - J.x0) * this.n - .5)), fz = Math.min(this.m - 1.01, Math.max(0, (z - J.z0) / (J.z1 - J.z0) * this.m - .5)), a = fx | 0, b = fz | 0, p = fx - a, q = fz - b, k = b * this.n + a, A = this.wild; return (A[k] * (1 - p) + A[k + 1] * p) * (1 - q) + (A[k + this.n] * (1 - p) + A[k + this.n + 1] * p) * q > 112 ? WILD : 0
   }
 }
-export const loadCover = async (w: World) => new Cover(w, await loadPixels('data/splatB.webp', w.part, .5))
+export const loadCover = async (w: World) => new Cover(w, await (w.half ? loadPixels('lite/splatB.webp', w.part) : loadPixels('data/splatB.webp', w.part, .5)))
 export class Lawn {
   readonly mesh: THREE.Mesh; private rings: Ring[]; private pos: THREE.InstancedBufferAttribute; private tint: THREE.InstancedBufferAttribute; private free: number[] = []; private geo = new THREE.InstancedBufferGeometry(); private was = new THREE.Vector3(1e9, 0, 0); private slots: number
   constructor(private w: World, q: QualityProfile, private cover: Cover, g: GroundTextures) {

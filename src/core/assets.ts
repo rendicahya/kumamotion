@@ -35,7 +35,7 @@ const pull = (url: string) => { let p = pending.get(url); if (!p) { p = get(url)
 /** The Tsūjun valley: fetched when someone goes there, or quietly once the game runs. */
 const AFAR = ['data/tsujun.bin', 'tex/tsujun.webp', 'tex/tsujun_m.webp', 'tex/tsujun_f.webp']
 /** Files that the chosen graphics setting has no use for, or not yet. */
-export const unused = (half: boolean, lite: boolean, part: boolean) => [...AFAR, ...(half && !part ? ['lite/map.webp'] : []), ...(half ? ['tex/inside.webp', 'data/splatA.webp', 'data/ortho.webp', 'tex/mat_a.webp', 'tex/shop_a.webp', 'tex/avatars.webp'] : Object.keys(LIST).filter(u => u.startsWith('lite/'))), ...(lite ? ['tex/signs.webp', 'tex/mall.webp', 'tex/veh.webp', 'tex/mat_n.webp', 'tex/fac_n.webp'] : half ? ['lite/signs.webp', 'lite/mall.webp', 'lite/veh.webp'] : [])]
+export const unused = (half: boolean, lite: boolean, part: boolean) => [...AFAR, ...(half && !part ? ['lite/map.webp'] : []), ...(half ? ['tex/inside.webp', 'data/splatA.webp', 'data/splatB.webp', 'data/ortho.webp', 'tex/mat_a.webp', 'tex/shop_a.webp', 'tex/avatars.webp'] : Object.keys(LIST).filter(u => u.startsWith('lite/'))), ...(lite ? ['tex/signs.webp', 'tex/mall.webp', 'tex/veh.webp', 'tex/mat_n.webp', 'tex/fac_n.webp'] : half ? ['lite/signs.webp', 'lite/mall.webp', 'lite/veh.webp'] : [])]
 /** Asks for every data file straight away, the ones the city is built from first, instead of one stage at a time. */
 export function prefetch(skip: string[] = []) { for (const u of skip) all -= LIST[u]?.[1] ?? 0; for (const u of ['data/world.bin', 'data/height.bin', 'data/water.bin', 'data/splatA.webp', 'lite/splatA.webp']) if (!skip.includes(u)) void pull(u); for (const u of Object.keys(LIST)) if (!skip.includes(u)) void pull(u) }
 /** Lets go of the raw files once the game runs. */
@@ -51,7 +51,6 @@ export async function fetchBin(url: string): Promise<ArrayBuffer> {
   if (h[0] !== 0x1f || h[1] !== 0x8b) return b.arrayBuffer() // already decoded by the server
   return new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
-export const fetchJson = async <T>(url: string): Promise<T> => JSON.parse(new TextDecoder().decode(await fetchBin(url))) as T
 // A phone unpacks one picture at a time: several large ones at once are more than its memory holds.
 let slim = false, lane: Promise<unknown> = Promise.resolve()
 export const goSlim = () => { slim = true }

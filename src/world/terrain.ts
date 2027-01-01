@@ -18,7 +18,7 @@ export interface Terrain { group: THREE.Group; /** builds the finest ground arou
 export async function buildTerrain(w: World, g: GroundTextures, q: QualityProfile): Promise<Terrain> {
   const C = q.lite ? 192 : 128 /* cells per chunk; larger ones mean fewer draw calls */, n = w.j.nx, nz = w.j.nz, S = w.j.s, { x0, z0 } = w.j, grp = new THREE.Group(); grp.name = 'terrain'
   const splatA = new THREE.Texture(w.splatBmp); splatA.flipY = false; splatA.minFilter = THREE.LinearMipmapLinearFilter; splatA.anisotropy = 8; splatA.colorSpace = THREE.NoColorSpace; splatA.needsUpdate = true; splatA.onUpdate = () => w.splatBmp.close()
-  const splatB = await loadTex('data/splatB.webp', { part: w.part })
+  const splatB = await loadTex(q.half ? 'lite/splatB.webp' : 'data/splatB.webp', { part: w.part })
   // normals baked from the full-resolution grid so every LOD shades identically
   const nd = new Uint8Array(n * nz * 2)
   for (let j = 0, A = w.h, ny = 200 * S; j < nz; j++) for (let i = 0, k = j * n, up = j ? n : 0, dn = j < nz - 1 ? n : 0; i < n; i++, k++) { const dx = A[i ? k - 1 : k] - A[i < n - 1 ? k + 1 : k], dz = A[k - up] - A[k + dn], L = Math.sqrt(dx * dx + dz * dz + ny * ny); nd[k * 2] = 127.5 + dx / L * 127.5; nd[k * 2 + 1] = 127.5 + dz / L * 127.5 }
