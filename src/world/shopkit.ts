@@ -15,7 +15,7 @@ import { parkKit } from './parkkit'
 export const C = { white: [.93, .93, .92], char: [.13, .13, .135], steel: [.72, .73, .73], light: [1, .99, .95], warm: [1, .84, .6], oak: [.86, .68, .47], red: [.78, .06, .1], grey: [.6, .61, .61] } satisfies Record<string, RGB> as Record<'white' | 'char' | 'steel' | 'light' | 'warm' | 'oak' | 'red' | 'grey', RGB>
 export const dim = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k], hex = (s: string): RGB => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255) as RGB
 const CLOTH: RGB[] = [[.13, .16, .24], [.42, .14, .19], [.78, .71, .59], [.55, .56, .58], [.14, .14, .15], [.85, .83, .79], [.3, .36, .28], [.65, .46, .35], [.2, .35, .48], [.9, .88, .84], [.72, .28, .18], [.86, .74, .4]]
-export type Layer = { g: Geo; s: SignGeo; sg: SignGeo; r: number }
+export type Layer = { g: Geo; s: SignGeo; sg: SignGeo; r: number; /** keeps the sun out though it is only drawn close by */ cast?: boolean }
 export type Side = 'f' | 'b' | 'l' | 'r'
 export type Kind = 'fash' | 'shoe' | 'good' | 'drug' | 'cos' | 'glasses' | 'rest' | 'svc' | 'salon' | 'gym' | 'class' | 'bake' | 'sweet' | 'stall' | 'flower' | 'none'
 /** `O`: left end of the front as seen from the street; `E`: along the front to the right. Coordinates are u metres along it, v metres into the building; negative v lies in front. */
@@ -24,7 +24,7 @@ export function shopKit(w: World, col: Collider, mats: CityMaterials, decal: THR
   const M = (u: number, v: number): P2 => [O[0] + u * E[0] + v * E[1], O[1] + u * E[1] - v * E[0]], loc = (x: number, z: number): P2 => { const a = x - O[0], b = z - O[1]; return [a * E[0] + b * E[1], a * E[1] - b * E[0]] }, YAW = -Math.atan2(E[1], E[0]), Y = (h: number) => y + h
   /** Yaw of somebody who looks along (du, dv). */
   const look = (du: number, dv: number) => Math.atan2(du * E[0] + dv * E[1], du * E[1] - dv * E[0])
-  const layers: Layer[] = [], layer = (r: number): Layer => { const l = { g: new Geo(), s: new SignGeo(SHEET.w, SHEET.h), sg: new SignGeo(), r }; layers.push(l); return l }
+  const layers: Layer[] = [], layer = (r: number, cast = false): Layer => { const l = { g: new Geo(), s: new SignGeo(SHEET.w, SHEET.h), sg: new SignGeo(), r, cast }; layers.push(l); return l }
   /** seen from afar */ const out = layer(1500); let q = out; const use = (l: Layer) => { q = l }
   const flatG = new Geo(), { patch } = parkKit(w, col, out.g, flatG, out.sg, lamps)
   const at = (u: number, v: number, h: number): P3 => { const p = M(u, v); return [p[0], Y(h), p[1]] }, face = (a: P2, b: P2) => new Face(q.g, M(...a), M(...b))
@@ -127,7 +127,7 @@ export function shopKit(w: World, col: Collider, mats: CityMaterials, decal: THR
   const room = (i: number, u0: number, v0: number, u1: number, v1: number, lo: number, hi: number, day: number, night: number, p: Parameters<typeof lightRoom>[9] = {}) => lightRoom(i, M((u0 + u1) / 2, (v0 + v1) / 2), E, (u1 - u0) / 2, (v1 - v0) / 2, Y(lo), Y(hi), day, night, p)
   /** Turns everything drawn so far into meshes. */
   const finish = (glassAt = 260) => {
-    for (const l of layers) { const m = meshOf(l.g.build(), mats.solid, l.r > 300); if (m) group.add(ranged(m, l.r)); const v = meshOf(l.sg.build(), mats.sign, false); if (v) group.add(ranged(v, Math.min(l.r, 90))) } const d = meshOf(flatG.build(), decal, false); if (d) group.add(ranged(d, 420))
+    for (const l of layers) { const m = meshOf(l.g.build(), mats.solid, l.cast || l.r > 300); if (m) group.add(ranged(m, l.r)); const v = meshOf(l.sg.build(), mats.sign, false); if (v) group.add(ranged(v, Math.min(l.r, 90))) } const d = meshOf(flatG.build(), decal, false); if (d) group.add(ranged(d, 420))
     if (pn.i.length) { const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pn.p), 3)); m.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pn.n), 3)); m.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pn.c), 4)); m.setIndex(pn.i); const g = new THREE.Mesh(m, stdMat({ vertexColors: true, roughness: .08, transparent: true, side: THREE.DoubleSide, depthWrite: false }, { key: 'shopglass', wet: 0, snow: 0, emissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(uSunCol*.05+uSkyAmb*.1+vec3(.12)*uNight);' })); g.renderOrder = 4; g.matrixAutoUpdate = false; group.add(ranged(g, glassAt)) }
     void sheet().then(m => { for (const l of layers) { const g = meshOf(l.s.build(), m, false); if (g) group.add(ranged(g, Math.min(l.r, 800))) } }).catch(() => { /* the shops stand without their lettering */ }); return { group, lamps }
   }
