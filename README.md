@@ -27,7 +27,7 @@ Shops, brands, characters and story are fictional. Only public street and landma
 | F | Enter or leave a vehicle |
 | E | Talk, board a tram or train, buy a drink |
 | Left / right click | Punch / kick |
-| T, R, H, G | Taxi work, radio, horn, siren |
+| T, R, H, G | Taxi work, radio, horn (on a bicycle the bell), siren |
 | M | City map: pick any spot to go there or get directions |
 | C, V, Esc | Camera, look back, pause (at the wheel and on two wheels the view goes where the vehicle goes; view, zoom and map settings are kept) |
 | N | Small map (stroll mode) |
