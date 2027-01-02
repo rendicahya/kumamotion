@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { clamp, damp, dampAngle, pointInPoly, wrapPi } from '../core/mathx'
 import type { Input } from '../core/input'
 import { saveSoon, type CamPref, type Settings } from '../core/settings'
-import { Anim, RIDE_Y, RIDE_Z, type Clip, type Crowd } from '../gfx/crowd'
+import { Anim, CYCLE_Y, CYCLE_Z, RIDER, RIDE_Y, RIDE_Z, type Clip, type Crowd } from '../gfx/crowd'
 import { SEATS } from '../gfx/cockpit'
 import type { Fx } from '../gfx/fx'
 import type { LineBus } from '../sim/busline'
@@ -85,7 +85,7 @@ export class Player implements Target {
   crash(v: number) { const two = this.car?.body.spec.two; if (two && v > 6.5) { const b = this.car!.body; this.throwOff(b.vx * .5 + Math.sin(b.yaw) * v * .5, b.vz * .5 + Math.cos(b.yaw) * v * .5, 2.4, (v - 5) * 3); return } if (v > 8) this.hurt((v - 8) * 1.9); if (v > 2.5) this.h.shake(clamp((v - 1.5) / 18, 0, .8)) /* brushing a kerb or a wall is no crash */ }
   /** bare: seen through one's own eyes, without the helmet around them */
   draw(bare = false) {
-    if (this.mode === 'tram') { if (this.tram!.cabin) { const b = this.tram as LineBus; this.quat.setFromAxisAngle(Y, this.yaw - b.yaw).premultiply(b.vis.quat); this.crowd.push(this.av, this.x, this.y, this.z, this.quat, this.anim, 0, 1, .97) } return } if (this.mode === 'car') { const v = this.car!; if (!v.body.spec.two) return; const cyc = v.model === 'bicycle', h = cyc ? this.hipC : this.hipR, seat = P3.set(0, (cyc ? .93 : RIDE_Y) - h * .97, cyc ? -.2 : RIDE_Z).applyQuaternion(v.vis.quat).add(v.vis.pos); this.crowd.push(this.av, seat.x, seat.y, seat.z, v.vis.quat, this.anim, 0, 1, .97, null, 0, cyc || bare ? null : LID); return }
+    if (this.mode === 'tram') { if (this.tram!.cabin) { const b = this.tram as LineBus; this.quat.setFromAxisAngle(Y, this.yaw - b.yaw).premultiply(b.vis.quat); this.crowd.push(this.av, this.x, this.y, this.z, this.quat, this.anim, 0, 1, .97) } return } if (this.mode === 'car') { const v = this.car!; if (!v.body.spec.two) return; const cyc = v.model === 'bicycle', h = cyc ? this.hipC : this.hipR, seat = P3.set(0, (cyc ? CYCLE_Y : RIDE_Y) - h * RIDER, cyc ? CYCLE_Z : RIDE_Z).applyQuaternion(v.vis.quat).add(v.vis.pos); this.crowd.push(this.av, seat.x, seat.y, seat.z, v.vis.quat, this.anim, 0, 1, RIDER, null, 0, cyc || bare ? null : LID); return }
     this.quat.setFromAxisAngle(Y, this.yaw); this.crowd.push(this.av, this.x, this.y, this.z, this.quat, this.anim, 0, 1, .97, null, this.hurtT > .85 ? 1 : 0) }
 }
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches
